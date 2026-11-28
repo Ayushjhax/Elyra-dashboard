@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function ScoutPage() {
   return (
-    <RouteDrawer label={msg("Scout")} icon={<Radar size={28} strokeWidth={1.5} />} title={msg("Scout")} subtitle={msg("Evidence first, then smart money")}>
+    <RouteDrawer label={msg("Scout")} icon={<Radar size={28} strokeWidth={1.5} />} title={msg("Scout")} subtitle={msg("Evidence first, then smart money")} tone="graphite">
       <Suspense>
         <ScoutView />
       </Suspense>

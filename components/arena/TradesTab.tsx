@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MarketOptions } from "@/components/automation/MarketOptions";
-import { Card, Done, Label, Problem, field } from "@/components/arena/parts";
+import { Card, Done, Label, Problem, TabTitle, field } from "@/components/arena/parts";
 import { InfoTip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { LABEL_TEXT, REVIEW_LABELS, type ReviewLabel } from "@/lib/arena/review";
 import type { ArenaResponse, ReviewView } from "@/lib/arena/types";
 import type { TradeView } from "@/lib/autotrade/types";
 import { useAutomation, type AutomationFeed } from "@/lib/autotrade/useAutomation";
+import { validateMarketOrder } from "@/lib/autotrade/orders";
 import { LIMITS, marketFor } from "@/lib/autotrade/rules";
+import { PAPER_FEE_PCT, PAPER_SLIPPAGE_PCT, plannedRatio, ratioText, roundTripCostUsd } from "@/lib/arena/ticket";
 import { formatPriceUsd, formatRelativeTime, formatUsd } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -31,31 +33,36 @@ const marketLabel = (coin: string) => marketFor(coin)?.label ?? coin;
 
 function PaperTicket({ feed }: { feed: AutomationFeed }) {
   const t = useT();
+  const id = useId();
   const [form, setForm] = useState({ coin: "BTC", sizeUsd: "1000", leverage: "1", takeProfitPct: "4", stopLossPct: "2" });
   const [busy, setBusy] = useState<"long" | "short" | null>(null);
+  const sending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((current) => ({ ...current, [key]: event.target.value }));
-  const tp = Number(form.takeProfitPct);
-  const sl = Number(form.stopLossPct);
-  const reward = Number.isFinite(tp) && Number.isFinite(sl) && sl > 0 ? tp / sl : null;
+  const number = (text: string) => (text.trim() === "" ? Number.NaN : Number(text.replace(/[$,\s×x]/gi, "")));
+  const tp = number(form.takeProfitPct);
+  const sl = number(form.stopLossPct);
+  const size = number(form.sizeUsd);
+  const ratio = plannedRatio(tp, sl);
+  const cost = roundTripCostUsd(size);
 
   const trade = (side: "long" | "short") => {
+    if (sending.current) return;
+    /* The trade route's own check, in the reader's words, before anything is sent. */
+    const checked = validateMarketOrder({ coin: form.coin, side, sizeUsd: size, leverage: number(form.leverage), takeProfitPct: tp, stopLossPct: sl, mode: "paper" }, t);
+    if ("error" in checked) {
+      setDone(null);
+      return setProblem(checked.error);
+    }
+    sending.current = true;
     setBusy(side);
     setProblem(null);
     setDone(null);
     void feed
-      .write("/api/automation/trade", "POST", {
-        coin: form.coin,
-        side,
-        sizeUsd: Number(form.sizeUsd),
-        leverage: Number(form.leverage),
-        takeProfitPct: tp,
-        stopLossPct: sl,
-        /* Arena is paper only. */
-        mode: "paper",
-      })
+      /* Arena is paper only: mode is fixed, whatever the account's Live/Paper switch says. */
+      .write("/api/automation/trade", "POST", { ...checked.order, mode: "paper" })
       .then((result) => {
         setProblem(result.error);
         if (result.error === null) {
@@ -67,52 +74,88 @@ function PaperTicket({ feed }: { feed: AutomationFeed }) {
           );
         }
       })
-      .finally(() => setBusy(null));
+      .finally(() => {
+        sending.current = false;
+        setBusy(null);
+      });
   };
 
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2 flex flex-col gap-1">
-          <Label htmlFor="arena-trade-coin">{t("Market")}</Label>
-          <select id="arena-trade-coin" className={field} value={form.coin} onChange={set("coin")}>
-            <MarketOptions />
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="arena-trade-tp">{t("Target (%)")}</Label>
-          <input id="arena-trade-tp" inputMode="decimal" className={field} value={form.takeProfitPct} onChange={set("takeProfitPct")} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="arena-trade-sl">{t("Stop (%)")}</Label>
-          <input id="arena-trade-sl" inputMode="decimal" className={field} value={form.stopLossPct} onChange={set("stopLossPct")} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="arena-trade-size">{t("Paper size ($)")}</Label>
-          <input id="arena-trade-size" inputMode="decimal" className={field} value={form.sizeUsd} onChange={set("sizeUsd")} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="arena-trade-leverage">{t("Leverage (1–{max}x)", { max: LIMITS.maxLeverage })}</Label>
-          <input id="arena-trade-leverage" inputMode="numeric" className={field} value={form.leverage} onChange={set("leverage")} />
-        </div>
-      </div>
-      <p className="type-label text-text-muted">
-        {reward === null ? t("Set a target and a stop: the plan the review judges.") : t("The plan risks 1 to make {reward}.", { reward: reward.toFixed(1) })}{" "}
-        {t(
-          "Paper only — it pays an estimated fee and slippage on each fill, and no order reaches an exchange. Size and leverage do not change the review: it is measured against the risk you planned.",
+  const input = (key: "takeProfitPct" | "stopLossPct" | "sizeUsd" | "leverage", label: string, suffix: string | null, prefix: string | null = null) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Label htmlFor={`${id}-${key}`}>{label}</Label>
+      <span className="relative">
+        {prefix !== null && (
+          <span aria-hidden className="type-data pointer-events-none absolute inset-y-0 left-3 flex items-center text-text-muted">
+            {prefix}
+          </span>
         )}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="accent" disabled={busy !== null} onClick={() => trade("long")}>
+        <input
+          id={`${id}-${key}`}
+          inputMode={key === "leverage" ? "numeric" : "decimal"}
+          autoComplete="off"
+          className={cn(field, prefix !== null && "pl-7", suffix !== null && "pr-8")}
+          value={form[key]}
+          onChange={set(key)}
+        />
+        {suffix !== null && (
+          <span aria-hidden className="type-data-sm pointer-events-none absolute inset-y-0 right-3 flex items-center text-text-muted">
+            {suffix}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        /* Enter in a field opens nothing: a side is chosen only by its button. */
+        event.preventDefault();
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`${id}-coin`}>{t("Market")}</Label>
+        <select id={`${id}-coin`} className={field} value={form.coin} onChange={set("coin")}>
+          <MarketOptions />
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3 @max-[22rem]:grid-cols-1">
+        {input("takeProfitPct", t("Target (%)"), "%")}
+        {input("stopLossPct", t("Stop (%)"), "%")}
+        {input("sizeUsd", t("Paper size ($)"), null, "$")}
+        {input("leverage", t("Leverage (1–{max}x)", { max: LIMITS.maxLeverage }), "×")}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-card border border-border-accent bg-surface-active/40 px-4 py-3" aria-live="polite">
+        <span className="type-body text-text-primary">{t("Planned reward / risk")}</span>
+        <span className={cn("type-price shrink-0", ratio === null ? "text-text-muted" : "text-accent")}>{ratio === null ? "—" : ratioText(ratio)}</span>
+      </div>
+      {ratio === null && <p className="type-label text-text-muted">{t("Set a target and a stop within the limits: the plan the review judges.")}</p>}
+
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="type-label inline-flex items-center gap-1.5 text-text-secondary">
+          {t("Modeled fees and slippage")}
+          <InfoTip text={t("The paper engine's own costs: each fill pays slippage against the mid, and each leg pays the taker fee. No order reaches an exchange.")} />
+        </span>
+        <span className="type-data-sm text-text-secondary">
+          {t("Fee {fee}% · Slippage {slippage}% a fill", { fee: PAPER_FEE_PCT, slippage: PAPER_SLIPPAGE_PCT })}
+        </span>
+      </div>
+      {cost !== null && <p className="type-label text-text-muted">{t("About {cost} for a round trip of {size} if the price does not move.", { cost: formatUsd(cost), size: formatUsd(size, { decimals: 0 }) })}</p>}
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="accent" className="h-11 disabled:bg-surface-hover" disabled={busy !== null} aria-busy={busy === "long" || undefined} onClick={() => trade("long")}>
           {busy === "long" ? t("Opening") : t("Paper long")}
         </Button>
-        <Button size="sm" variant="quiet" disabled={busy !== null} onClick={() => trade("short")}>
+        <Button variant="quiet" className="h-11" disabled={busy !== null} aria-busy={busy === "short" || undefined} onClick={() => trade("short")}>
           {busy === "short" ? t("Opening") : t("Paper short")}
         </Button>
       </div>
       <Done text={done} />
       <Problem text={problem} />
-    </div>
+    </form>
   );
 }
 
@@ -199,33 +242,35 @@ function Reviews({ data, trade }: { data: ArenaResponse; trade: string | null })
     if (wanted !== null) document.getElementById(`review-${wanted.positionId}`)?.scrollIntoView({ block: "center" });
   }, [wanted]);
   return (
-    <div className="flex flex-col gap-3">
-      <Card
-        title={t("How your trades are played")}
-        right={
+    <>
+      <section aria-labelledby="arena-played" className="flex flex-col gap-3 border-t border-border-subtle pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 id="arena-played" className="type-h2 text-text-primary">
+            {t("How your trades are played")}
+          </h3>
           <InfoTip
             text={t(
               "Each closed trade is judged against its own plan: a loss taken at the planned stop is Good; a winner given back is not. The label is computed, never written by the AI.",
             )}
           />
-        }
-      >
+        </div>
+        <p className="type-label text-text-secondary">{t("Reviews use the risk you planned, so more size or leverage never improves a grade.")}</p>
         {total === 0 ? (
           <p className="type-body-sm text-text-secondary">{t("No reviews yet. Every closed trade, paper or live, is reviewed within a few minutes.")}</p>
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="flex flex-col gap-2">
             {REVIEW_LABELS.map((label) => (
-              <li key={label} className="grid grid-cols-[6.5rem_1fr_2rem] items-center gap-2">
-                <span className="type-label text-text-secondary">{t(LABEL_TEXT[label])}</span>
-                <span aria-hidden className="h-1.5 overflow-hidden rounded-pill bg-surface-hover">
+              <li key={label} className="grid grid-cols-[6.5rem_1fr_2rem] items-center gap-3">
+                <span className="type-body-sm text-text-secondary">{t(LABEL_TEXT[label])}</span>
+                <span aria-hidden className="h-2 overflow-hidden rounded-pill bg-surface-hover">
                   <span className="block h-full rounded-pill bg-accent-quiet" style={{ width: `${(data.labelCounts[label] / total) * 100}%` }} />
                 </span>
-                <span className="type-data-sm text-right text-text-primary">{data.labelCounts[label]}</span>
+                <span className="type-data text-right text-text-primary">{data.labelCounts[label]}</span>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </section>
       {trade !== null && wanted === null && (
         <p className="type-label text-text-muted">{t("That trade's review is not written yet — it appears within a few minutes of the trade closing.")}</p>
       )}
@@ -238,7 +283,7 @@ function Reviews({ data, trade }: { data: ArenaResponse; trade: string | null })
           </ul>
         </Card>
       )}
-    </div>
+    </>
   );
 }
 
@@ -247,8 +292,8 @@ export function TradesTab({ data, trade, now }: { data: ArenaResponse; trade: st
   const automation = useAutomation();
   const open = (automation.data?.trades ?? []).filter((row) => row.status === "open" || row.status === "opening");
   return (
-    <div className="flex flex-col gap-3">
-      <Card
+    <div className="@container flex flex-col gap-4">
+      <TabTitle
         title={t("Take a paper trade")}
         right={
           <InfoTip
@@ -257,10 +302,12 @@ export function TradesTab({ data, trade, now }: { data: ArenaResponse; trade: st
             )}
           />
         }
-      >
-        <PaperTicket feed={automation} />
-      </Card>
-      <Card title={t("Open trades")}>
+      />
+      <PaperTicket feed={automation} />
+      <section aria-labelledby="arena-open-trades" className="flex flex-col gap-2 border-t border-border-subtle pt-4">
+        <h3 id="arena-open-trades" className="type-h2 text-text-primary">
+          {t("Open trades")}
+        </h3>
         {automation.loading && automation.data === null ? (
           <p className="type-body-sm text-text-secondary">{t("Reading your trades…")}</p>
         ) : open.length === 0 ? (
@@ -273,7 +320,7 @@ export function TradesTab({ data, trade, now }: { data: ArenaResponse; trade: st
           </ul>
         )}
         {automation.error !== null && automation.data === null && <Problem text={automation.error} />}
-      </Card>
+      </section>
       <Reviews data={data} trade={trade} />
     </div>
   );

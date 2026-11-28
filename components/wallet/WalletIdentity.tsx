@@ -42,7 +42,7 @@ export function WalletIdentity({ wallet }: { wallet: WalletDashboard }) {
   const [receiving, setReceiving] = useState(false);
 
   const method = auth.account?.loginMethod ?? null;
-  const badge = signInLabel(method);
+  const badge = signInLabel(method, t);
   const MethodIcon = method === null ? null : (METHOD_ICON[method.type] ?? AtSign);
   const address = wallet.address;
 

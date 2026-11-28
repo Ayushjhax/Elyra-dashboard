@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardPaste, ExternalLink, FileText, Loader2, MessageSquare, PlayCircle, ScanSearch } from "lucide-react";
-import { DrawerCard } from "@/components/shell/RouteDrawer";
+import { ClipboardPaste, Database, ExternalLink, FileText, Loader2, MessageSquare, PlayCircle, ScanSearch, ShieldCheck } from "lucide-react";
+import { DrawerCard, InfoTip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { GRADE_WHY, GradeBadge, Notice, Segmented, SignedPct, TierBadge } from "@/components/scout/parts";
 import { formatPriceUsd, formatRelativeTime } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/translate";
-import { splitLinks } from "@/lib/scout/link";
+import { readLinkBox } from "@/lib/scout/link";
 import type { AssetCheck, ClaimView, ReadsResponse, ReadView, SourceKind } from "@/lib/scout/types";
 import { useScoutFeed, useScoutRequest } from "@/lib/scout/useScout";
 import { useMinute } from "@/lib/useClock";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 --------------------------------------------------------------------------- */
 
 const MAX_LINKS = 3;
+const MAX_TEXT = 6000;
 
 const KIND_ICON: Record<SourceKind, typeof FileText> = { youtube: PlayCircle, x: MessageSquare, article: FileText, text: ClipboardPaste };
 
@@ -227,13 +228,25 @@ export function ReadTab() {
     );
   };
 
+  const box = readLinkBox(links, MAX_LINKS);
+  const boxProblem =
+    box.problem === null
+      ? null
+      : box.problem.kind === "too_many"
+        ? box.problem.extra === 1
+          ? t("Up to three links at a time. Remove 1 to read the rest.")
+          : t("Up to three links at a time. Remove {count} to read the rest.", { count: box.problem.extra })
+        : t("“{entry}” is not a link Scout can read. Use a public https address.", { entry: box.problem.entry.length > 48 ? `${box.problem.entry.slice(0, 47)}…` : box.problem.entry });
+  const empty = mode === "links" ? box.links.length === 0 : text.trim() === "";
+  const ready = history.signedIn && !busy && !empty && (mode === "text" || boxProblem === null);
+  const runs = history.data?.runs ?? null;
+
   const submit = () => {
+    if (!ready) return;
     if (mode === "links") {
-      const list = splitLinks(links, MAX_LINKS);
-      if (list.length === 0) return;
-      void run(list.map((url) => ({ label: url, body: { url } })));
+      void run(box.links.map((url) => ({ label: url, body: { url } })));
       setLinks("");
-    } else if (text.trim() !== "") {
+    } else {
       void run([{ label: text.trim().slice(0, 80), body: { text } }]);
       setText("");
     }
@@ -243,12 +256,25 @@ export function ReadTab() {
 
   return (
     <>
-      <DrawerCard icon={ScanSearch} title={t("Read a video, post or article")}>
-        <div className="flex flex-col gap-3">
-          <p className="type-body-sm text-text-secondary">
-            {t("Two posts land at once: one says an exchange has officially announced a listing, the other that people are speculating about one. Attention goes to the louder one first. Scout grades every claim by who said it and how, checks listings against the exchanges' own feeds, and shows what smart money actually did — strongest evidence first, never loudest.")}
-          </p>
+      <DrawerCard
+        icon={ScanSearch}
+        title={t("Read a video, post or article")}
+        right={
+          <InfoTip
+            text={t("Two posts land at once: one says an exchange has officially announced a listing, the other that people are speculating about one. Attention goes to the louder one first. Scout grades every claim by who said it and how, checks listings against the exchanges' own feeds, and shows what smart money actually did — strongest evidence first, never loudest.")}
+          />
+        }
+      >
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <p className="type-body-sm text-text-secondary">{t("Check claims against exchange announcements and wallet activity.")}</p>
           <Segmented
+            stretch
             label={t("What to read")}
             value={mode}
             onChange={setMode}
@@ -258,39 +284,77 @@ export function ReadTab() {
             ]}
           />
           {mode === "links" ? (
-            <label className="flex flex-col gap-1">
-              <span className="type-label text-text-muted">{t("Up to three links, one per line: YouTube, X or any article")}</span>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <label htmlFor="scout-links" className="type-label text-text-secondary">
+                  {t("Up to 3 links, one per line")}
+                </label>
+                <span className={cn("type-data-sm tabular-nums", box.links.length > MAX_LINKS ? "text-negative" : "text-text-muted")}>
+                  {t("{count} of {max}", { count: box.links.length, max: MAX_LINKS })}
+                </span>
+              </div>
               <textarea
+                id="scout-links"
                 value={links}
                 onChange={(event) => setLinks(event.target.value)}
-                rows={3}
+                rows={4}
+                aria-invalid={boxProblem !== null || undefined}
+                aria-describedby="scout-links-hint"
                 placeholder="https://www.youtube.com/watch?v=…"
-                className="type-body-sm min-h-20 w-full resize-y rounded-control border border-border-strong bg-surface-base px-3 py-2 text-text-primary placeholder:text-text-muted"
+                className={cn(
+                  "type-body-sm min-h-24 w-full resize-y rounded-control border bg-surface-base px-3 py-2 text-text-primary placeholder:text-text-muted",
+                  boxProblem !== null ? "border-negative/60" : "border-border-strong",
+                )}
               />
-            </label>
+              <p id="scout-links-hint" className={cn("type-label", boxProblem !== null ? "text-negative" : "text-text-muted")}>
+                {boxProblem ?? t("A YouTube video, a post on X or any article.")}
+              </p>
+            </div>
           ) : (
-            <label className="flex flex-col gap-1">
-              <span className="type-label text-text-muted">{t("A post's text, when the link cannot be read")}</span>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <label htmlFor="scout-text" className="type-label text-text-secondary">
+                  {t("A post's text, when the link cannot be read")}
+                </label>
+                <span className="type-data-sm tabular-nums text-text-muted">
+                  {t("{count} of {max}", { count: text.length, max: MAX_TEXT.toLocaleString(t.locale === "zh-CN" ? "zh-CN" : "en-US") })}
+                </span>
+              </div>
               <textarea
+                id="scout-text"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 rows={5}
-                maxLength={6000}
+                maxLength={MAX_TEXT}
                 className="type-body-sm min-h-28 w-full resize-y rounded-control border border-border-strong bg-surface-base px-3 py-2 text-text-primary"
               />
-            </label>
+              <p className="type-label text-text-muted">{t("Scout cannot tell who wrote pasted text, so nothing in it counts as official.")}</p>
+            </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="accent" onClick={submit} disabled={!history.signedIn || (mode === "links" ? links.trim() === "" : text.trim() === "")}>
-              {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ScanSearch size={14} aria-hidden />}
-              {t("Read")}
-            </Button>
-            {!history.signedIn && history.ready && <span className="type-label text-text-muted">{t("Sign in to read links.")}</span>}
-          </div>
-          <p className="type-label text-text-muted">
-            {t("Free: Gemini's free tier reads the source; Hyperliquid, Bybit, OKX and Upbit's public data check it. Each new link uses one of your daily AI runs; a link anyone read today uses none. Nothing here places a trade.")}
-          </p>
-        </div>
+          <Button type="submit" variant="accent" className="w-full disabled:border disabled:border-border-strong" disabled={!ready}>
+            {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ScanSearch size={14} aria-hidden />}
+            {busy ? t("Reading…") : t("Read sources")}
+          </Button>
+          {!history.signedIn && history.ready && <p className="type-label text-text-secondary">{t("Sign in to read links.")}</p>}
+          {/* What a read costs and what it can never do, beside the button that spends it. */}
+          <ul className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
+            <li className="type-label flex gap-2 text-text-secondary">
+              <Database size={14} strokeWidth={1.5} aria-hidden className="mt-px shrink-0 text-text-muted" />
+              <span>
+                {runs !== null && (
+                  <span className={cn("font-semibold", runs.left === 0 ? "text-caution" : "text-text-primary")}>
+                    {runs.left === 1 ? t("1 AI run left today of {limit}.", { limit: runs.limit }) : t("{left} AI runs left today of {limit}.", { left: runs.left, limit: runs.limit })}{" "}
+                  </span>
+                )}
+                {t("New links use a daily AI run. Links already read today are cached and use none.")}
+              </span>
+            </li>
+            <li className="type-label flex gap-2 text-text-secondary">
+              <ShieldCheck size={14} strokeWidth={1.5} aria-hidden className="mt-px shrink-0 text-text-muted" />
+              <span>{t("Nothing read here triggers an order.")}</span>
+            </li>
+          </ul>
+        </form>
       </DrawerCard>
 
       {pending.map((item) => (

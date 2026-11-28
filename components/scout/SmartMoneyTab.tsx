@@ -19,6 +19,11 @@ import { cn } from "@/lib/utils";
    auto-buy can follow. Everything is public data, counted by code.
 --------------------------------------------------------------------------- */
 
+/** A count and what it counts, as one unit — "3 wallets" — so no figure stands unlabelled. */
+function Count({ value, one, many, tone }: { value: number; one: string; many: string; tone?: string }) {
+  return <span className={cn("type-data-sm whitespace-nowrap tabular-nums", tone ?? "text-text-secondary")}>{value === 1 ? one : many}</span>;
+}
+
 export function SmartMoneyTab() {
   const t = useT();
   const now = useMinute();
@@ -28,23 +33,32 @@ export function SmartMoneyTab() {
   const hours = window === "1h" ? 1 : window === "6h" ? 6 : 24;
   /* When Hyperliquid could not be read, empty lists mean nothing: they say so instead of "no signal". */
   const unread = board !== null && board.error !== null;
+  const side = (value: "long" | "short") => (value === "long" ? "text-positive" : "text-negative");
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <Segmented
-          label={t("Window")}
-          value={window}
-          onChange={setWindow}
-          options={[
-            ["1h", t("1 hour")],
-            ["6h", t("6 hours")],
-            ["24h", t("24 hours")],
-          ]}
-        />
-        <Button size="sm" variant="ghost" onClick={() => void feed.refresh()} aria-label={t("Refresh")}>
-          <RefreshCw size={13} aria-hidden /> {t("Refresh")}
-        </Button>
+      <div className="flex flex-col gap-1.5 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            label={t("Window")}
+            value={window}
+            onChange={setWindow}
+            options={[
+              ["1h", t("1 hour")],
+              ["6h", t("6 hours")],
+              ["24h", t("24 hours")],
+            ]}
+          />
+          <Button size="sm" variant="ghost" onClick={() => void feed.refresh()} disabled={feed.loading && board !== null}>
+            <RefreshCw size={13} aria-hidden className={cn(feed.loading && board !== null && "animate-spin")} /> {t("Refresh")}
+          </Button>
+        </div>
+        {board !== null && board.cohort.wallets > 0 && (
+          <p className="type-label text-text-muted" aria-live="polite">
+            {t("{read} of {wallets} wallets read", { read: board.cohort.read, wallets: board.cohort.wallets })}
+            {board.cohort.at !== null && now !== null && ` · ${t("updated {when}", { when: formatRelativeTime(board.cohort.at, now, t.locale) })}`}
+          </p>
+        )}
       </div>
 
       {feed.error !== null && <Notice tone="negative">{feed.error}</Notice>}
@@ -62,31 +76,38 @@ export function SmartMoneyTab() {
           ) : (board?.signals ?? []).length === 0 ? (
             <p className="type-body-sm text-text-secondary">{t("No signal in the last {hours} h. Smart money is not crowding into one side of anything.", { hours })}</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-border-subtle">
-              {board?.signals.map((signal) => (
-                <li key={`${signal.coin}-${signal.side}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 first:pt-0 last:pb-0">
-                  <span className="flex items-baseline gap-2 whitespace-nowrap">
-                    <span className="type-body-sm font-medium text-text-primary">{signal.coin}</span>
-                    <span className={cn("type-label", signal.side === "long" ? "text-positive" : "text-negative")}>{signal.side === "long" ? t("Opening longs") : t("Opening shorts")}</span>
-                  </span>
-                  <span className="type-label whitespace-nowrap text-text-secondary">
-                    {t("{wallets} wallets · {against} against · {usd}", { wallets: signal.wallets, against: signal.against, usd: formatCompactUsd(signal.usd) })}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="flex flex-col divide-y divide-border-subtle">
+                {board?.signals.map((signal) => (
+                  <li key={`${signal.coin}-${signal.side}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 first:pt-0 last:pb-0">
+                    <span className="flex min-w-0 items-baseline gap-2.5">
+                      <span className="type-body-sm min-w-10 font-semibold text-text-primary">{signal.coin}</span>
+                      <span className={cn("type-label whitespace-nowrap", side(signal.side))}>{signal.side === "long" ? t("Opening longs") : t("Opening shorts")}</span>
+                    </span>
+                    <span className="flex items-baseline gap-3">
+                      <Count value={signal.wallets} one={t("1 wallet")} many={t("{count} wallets", { count: signal.wallets })} tone="text-text-primary" />
+                      <Count value={signal.against} one={t("1 against")} many={t("{count} against", { count: signal.against })} />
+                      <span className="type-data-sm whitespace-nowrap tabular-nums text-text-primary">
+                        <span className="sr-only">{signal.side === "long" ? t("Bought in the window:") : t("Sold in the window:")} </span>
+                        {formatCompactUsd(signal.usd)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="type-label border-t border-border-subtle pt-2 text-text-muted">
+                {t("Wallets opened that side; against opened the other. The dollar figure is all the cohort bought (longs) or sold (shorts) in that market in the window, opening and closing fills alike.")}
+              </p>
+            </>
           )}
         </div>
       </DrawerCard>
 
-      <DrawerCard icon={Users} title={t("What the cohort traded")}>
+      <DrawerCard icon={Users} title={t("Cohort activity")}>
         <div className="flex flex-col gap-2">
-          {board !== null && board.cohort.wallets > 0 && (
-            <p className="type-label text-text-muted">
-              {t("{read} of {wallets} wallets read", { read: board.cohort.read, wallets: board.cohort.wallets })}
-              {board.cohort.at !== null && now !== null && ` · ${formatRelativeTime(board.cohort.at, now, t.locale)}`}
-            </p>
-          )}
+          <p className="type-label text-text-secondary">
+            {t("Everything the cohort opened and closed in the window, signal or not. One wallet counts once, however many positions it opened or closed.")}
+          </p>
           {feed.loading && board === null ? (
             <SkeletonRows rows={5} />
           ) : unread ? (
@@ -96,26 +117,34 @@ export function SmartMoneyTab() {
           ) : (
             <ul className="flex flex-col divide-y divide-border-subtle">
               {board?.flows.slice(0, 15).map((flow) => (
-                <li key={flow.coin} className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="type-body-sm font-medium text-text-primary">{flow.coin}</span>
-                    <span className="type-data-sm tabular-nums text-text-secondary">
-                      <span className="text-positive">{formatCompactUsd(flow.boughtUsd)}</span>
-                      {" / "}
-                      <span className="text-negative">{formatCompactUsd(flow.soldUsd)}</span>
+                <li key={flow.coin} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex min-w-0 flex-col gap-0.5 border-r border-border-subtle pr-3">
+                    <span className="type-body-sm font-semibold text-text-primary">{flow.coin}</span>
+                    <span className="type-label text-text-muted">
+                      {t("Bought")} <span className="type-data-sm tabular-nums text-positive">{formatCompactUsd(flow.boughtUsd)}</span>
+                    </span>
+                    <span className="type-label text-text-muted">
+                      {t("Sold")} <span className="type-data-sm tabular-nums text-negative">{formatCompactUsd(flow.soldUsd)}</span>
                     </span>
                   </div>
-                  <span className="type-label text-text-muted">
-                    {t("Opened: {long} long, {short} short · Closed: {closedLong} long, {closedShort} short", {
-                      long: flow.openedLong,
-                      short: flow.openedShort,
-                      closedLong: flow.closedLong,
-                      closedShort: flow.closedShort,
-                    })}
-                  </span>
+                  <dl className="grid grid-cols-[auto_auto] content-center items-baseline gap-x-2 gap-y-1">
+                    <dt className="type-label text-text-muted">{t("Opened:")}</dt>
+                    <dd className="type-data-sm tabular-nums text-text-secondary">
+                      {t("{long} long, {short} short", { long: flow.openedLong, short: flow.openedShort })}
+                    </dd>
+                    <dt className="type-label text-text-muted">{t("Closed:")}</dt>
+                    <dd className="type-data-sm tabular-nums text-text-secondary">
+                      {t("{long} long, {short} short", { long: flow.closedLong, short: flow.closedShort })}
+                    </dd>
+                  </dl>
                 </li>
               ))}
             </ul>
+          )}
+          {(board?.flows ?? []).length > 0 && (
+            <p className="type-label border-t border-border-subtle pt-2 text-text-muted">
+              {t("Bought and sold are the cohort's fills in that market in the window, in dollars. Opened and closed count wallets, not positions.")}
+            </p>
           )}
           {(board?.holdings ?? []).length > 0 && (
             <div className="flex flex-col gap-1 border-t border-border-subtle pt-2">

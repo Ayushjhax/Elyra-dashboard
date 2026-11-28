@@ -36,6 +36,9 @@ export const START_RATING = 1500;
 export const K_FACTOR = 32;
 export const NEUTRAL_SCORE = 0.75;
 export const BOT_CONFIDENCE = 60;
+/** The confidence a person may put on an answer, in whole percent. 50 is a coin flip and never moves a rating. */
+export const CONFIDENCE_MIN = 50;
+export const CONFIDENCE_MAX = 99;
 /** Puzzle #1 was 11 November 2026. */
 export const FIRST_PUZZLE = "2026-11-11";
 

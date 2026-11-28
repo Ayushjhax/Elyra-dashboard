@@ -65,8 +65,9 @@ export const shell: Messages = {
     "关闭搜索",
   "Close this section and return to the chart":
     "关闭此板块并返回图表",
+  /* The Events category (an exchange, lender or protocol failing), not the verb: the rail says "Collapse navigation". */
   "Collapse":
-    "收起",
+    "崩盘",
   "Collapse navigation":
     "收起导航",
   "Connect":

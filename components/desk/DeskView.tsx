@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { ShieldCheck, Users } from "lucide-react";
 import { Card, Label, Problem, field } from "@/components/arena/parts";
 import { MarketOptions } from "@/components/automation/MarketOptions";
 import { SkeletonRows } from "@/components/portfolio/primitives";
@@ -61,6 +61,18 @@ function untilText(ms: number, t: Translator): string {
 
 /* ---- convening ---- */
 
+/**
+ * Why the desk cannot be convened right now, in words, or null when it can.
+ * Shown beside the button rather than leaving a grey button to explain itself.
+ */
+function blocked(data: DeskResponse, voters: number, working: boolean, t: Translator): string | null {
+  if (working) return t("The desk is in session. The next one can be convened when it finishes.");
+  if (data.runsLeft <= 0) return t("You have used today's {perDay} sessions. More open at 00:00 UTC.", { perDay: data.runsPerDay });
+  if (voters === 0) return t("No voting member is seated on this deployment. The desk needs at least two.");
+  if (voters === 1) return t("Only 1 voting member is seated on this deployment. The desk needs at least two.");
+  return null;
+}
+
 function Convene({ data, feed, onConvened }: { data: DeskResponse; feed: DeskFeed; onConvened: (id: string) => void }) {
   const t = useT();
   const [market, setMarket] = useState("BTC");
@@ -70,42 +82,57 @@ function Convene({ data, feed, onConvened }: { data: DeskResponse; feed: DeskFee
   const [problem, setProblem] = useState<string | null>(null);
   const voters = data.seats.filter((seat) => seat.seated && seat.votes).length;
   const working = data.runs.some((run) => run.stage !== "done" && run.stage !== "failed");
+  const reason = blocked(data, voters, working, t);
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setBusy(true);
-        void feed
-          .write("/api/desk", "POST", { market, horizon, note })
-          .then((result) => {
-            setProblem(result.error);
-            if (result.error === null && typeof result.body.id === "string") {
-              setNote("");
-              onConvened(result.body.id);
-            }
-          })
-          .finally(() => setBusy(false));
-      }}
-    >
-      <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="desk-market">{t("Market")}</Label>
-          <select id="desk-market" className={field} value={market} onChange={(event) => setMarket(event.target.value)}>
-            <MarketOptions />
-          </select>
+    /* The question leads: it is what the committee will settle, and it is
+       built from the two choices under it, so changing either rewrites it. */
+    <section aria-labelledby="desk-question" className="flex min-w-0 flex-col gap-3 rounded-panel border border-border-subtle bg-surface-raised p-4 @max-[340px]:p-3">
+      <header className="flex flex-col gap-1">
+        <h2 id="desk-question" aria-live="polite" className="type-h1 text-balance text-text-primary">
+          {t("Will {market} close higher in {horizon}?", { market: marketLabel(market), horizon: horizonText(t, horizon) })}
+        </h2>
+        <p className="type-label text-text-muted">{t("The question is always one the market will settle: will it close above its price now, at that time?")}</p>
+      </header>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || reason !== null) return;
+          setBusy(true);
+          void feed
+            .write("/api/desk", "POST", { market, horizon, note })
+            .then((result) => {
+              setProblem(result.error);
+              if (result.error === null && typeof result.body.id === "string") {
+                setNote("");
+                onConvened(result.body.id);
+              }
+            })
+            .finally(() => setBusy(false));
+        }}
+      >
+        {/* Each pair stacks in a narrow drawer rather than squeezing a select below its label. */}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @[17.5rem]:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Label htmlFor="desk-market">{t("Market")}</Label>
+              <select id="desk-market" className={field} value={market} onChange={(event) => setMarket(event.target.value)}>
+                <MarketOptions />
+              </select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <Label htmlFor="desk-horizon">{t("Settles in")}</Label>
+              <select id="desk-horizon" className={field} value={horizon} onChange={(event) => setHorizon(event.target.value as HorizonId)}>
+                {HORIZONS.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {t(entry.label)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="desk-horizon">{t("Settles in")}</Label>
-          <select id="desk-horizon" className={field} value={horizon} onChange={(event) => setHorizon(event.target.value as HorizonId)}>
-            {HORIZONS.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {t(entry.label)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="col-span-2 flex flex-col gap-1">
           <Label htmlFor="desk-note">{t("Anything for the desk to weigh (optional)")}</Label>
           <input
             id="desk-note"
@@ -116,19 +143,32 @@ function Convene({ data, feed, onConvened }: { data: DeskResponse; feed: DeskFee
             placeholder={t("An event, a worry, a hunch")}
           />
         </div>
-      </div>
-      <p className="type-label text-text-muted">
-        {t("The question is always one the market will settle: will it close above its price now, at that time?")}{" "}
-        {voters === 1 ? t("1 member will vote.") : t("{count} members will vote.", { count: voters })}{" "}
-        {t("{left} of {perDay} sessions left today.", { left: data.runsLeft, perDay: data.runsPerDay })}
-      </p>
-      <div>
-        <Button type="submit" size="sm" variant="accent" disabled={busy || working || data.runsLeft === 0 || voters < 2}>
-          {working ? t("The desk is in session") : busy ? t("Convening") : t("Convene the desk")}
-        </Button>
-      </div>
-      <Problem text={problem} />
-    </form>
+        <p className="type-label text-text-secondary">
+          {voters === 1 ? t("1 voting member") : t("{count} voting members", { count: voters })}
+          <span aria-hidden className="text-text-muted"> · </span>
+          <span className={cn(data.runsLeft <= 0 && "text-caution")}>
+            {t("{left} of {perDay} sessions left today", { left: data.runsLeft, perDay: data.runsPerDay })}
+          </span>
+        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button type="submit" variant="accent" aria-describedby={reason !== null ? "desk-blocked" : undefined} disabled={busy || reason !== null}>
+            {working ? t("The desk is in session") : busy ? t("Convening") : t("Convene the desk")}
+          </Button>
+          {/* The Desk's standing status, always in view: it forecasts, it never trades. */}
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck size={14} strokeWidth={1.5} aria-hidden className="text-text-muted" />
+            <span className="type-label text-text-secondary">{t("Research only")}</span>
+            <InfoTip text={t("The desk's output is words, a probability and a record. Nothing at the desk places, closes or sizes a trade.")} />
+          </span>
+        </div>
+        {reason !== null && (
+          <p id="desk-blocked" role="status" className="type-label text-text-secondary">
+            {reason}
+          </p>
+        )}
+        <Problem text={problem} />
+      </form>
+    </section>
   );
 }
 
@@ -335,7 +375,10 @@ function Scoreboard({ data }: { data: DeskResponse }) {
       }
     >
       {rows.length === 0 ? (
-        <p className="type-body-sm text-text-secondary">{t("Nothing has settled yet. Each call is scored when its time comes, and the board fills in.")}</p>
+        <div className="flex flex-col gap-0.5">
+          <p className="type-body-sm text-text-primary">{t("No settled calls yet.")}</p>
+          <p className="type-label text-text-muted">{t("Each call is scored when the market settles it, and the board fills in.")}</p>
+        </div>
       ) : (
         <>
           {desk !== undefined && best !== undefined && desk.brier !== null && best.brier !== null && (
@@ -392,27 +435,53 @@ const PROCEDURE = [
   msg("Every forecast is scored when the market settles it, and the scoreboard shows whether the committee beats its best member."),
 ] as const;
 
-function Seats({ data }: { data: DeskResponse }) {
+function SeatRow({ seat }: { seat: DeskResponse["seats"][number] }) {
   const t = useT();
   return (
-    <Card title={t("Who sits at the desk")}>
-      <ul className="flex flex-col divide-y divide-border-subtle">
-        {data.seats.map((seat) => (
-          <li key={seat.id} className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className={cn("type-data-sm", seat.seated ? "text-text-primary" : "text-text-muted")}>
-                {t(seat.title)}
-                {!seat.votes && <span className="type-label text-text-muted"> · {t("does not vote")}</span>}
-              </span>
-              <span className="type-label shrink-0 text-text-muted">
-                {seat.lab} · {seat.tier === "free" ? t("free tier") : t("paid tier")}
-              </span>
-            </div>
-            <span className="type-label text-text-muted">{seat.seated ? seat.model : t("Empty on this deployment")}</span>
-            <span className="type-label text-text-secondary">{t(seat.lens)}</span>
-          </li>
-        ))}
-      </ul>
+    <li className="flex flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <span className={cn("type-body-sm font-medium", seat.seated ? "text-text-primary" : "text-text-muted")}>
+          {t(seat.title)}
+          {!seat.votes && <span className="type-label font-normal text-text-muted"> · {t("does not vote")}</span>}
+        </span>
+        <span className="type-label shrink-0 text-text-muted">
+          {seat.lab} · {seat.tier === "free" ? t("free tier") : t("paid tier")}
+        </span>
+      </div>
+      <span className={cn("type-mono-addr break-all", seat.seated ? "text-text-secondary" : "text-text-muted")}>{seat.seated ? seat.model : t("Empty on this deployment")}</span>
+      <span className="type-label text-text-secondary">{t(seat.lens)}</span>
+    </li>
+  );
+}
+
+function Seats({ data }: { data: DeskResponse }) {
+  const t = useT();
+  /* The chair runs the process and holds no vote; it is set apart from the members who do. */
+  const chairs = data.seats.filter((seat) => !seat.votes);
+  const members = data.seats.filter((seat) => seat.votes);
+  const seated = members.filter((seat) => seat.seated).length;
+  return (
+    <Card
+      title={t("Who sits at the desk")}
+      right={<span className="type-label shrink-0 text-text-muted">{seated === 1 ? t("1 voting member") : t("{count} voting members", { count: seated })}</span>}
+    >
+      {chairs.length > 0 && (
+        <ul aria-label={t("Chair")} className="flex flex-col rounded-card border border-border-subtle bg-surface-base px-3 py-2.5">
+          {chairs.map((seat) => (
+            <SeatRow key={seat.id} seat={seat} />
+          ))}
+        </ul>
+      )}
+      {members.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="type-eyebrow text-text-muted">{t("Voting members")}</h3>
+          <ul className="flex flex-col divide-y divide-border-subtle">
+            {members.map((seat) => (
+              <SeatRow key={seat.id} seat={seat} />
+            ))}
+          </ul>
+        </div>
+      )}
       <details className="border-t border-border-subtle pt-3">
         <summary className="type-label cursor-pointer text-text-secondary hover:text-text-primary">{t("How the desk works")}</summary>
         <ol className="type-body-sm mt-2 flex list-decimal flex-col gap-1 pl-5 text-text-secondary">
@@ -452,9 +521,7 @@ export function DeskView() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Card title={t("Convene the desk")} right={<span className="type-label shrink-0 text-text-muted">{t("Never trades")}</span>}>
-        <Convene data={data} feed={feed} onConvened={setFocus} />
-      </Card>
+      <Convene data={data} feed={feed} onConvened={setFocus} />
       {shown !== null && <RunCard key={shown.id} run={shown} data={data} />}
       {data.runs.length > 1 && (
         <Card title={t("Earlier sessions")}>

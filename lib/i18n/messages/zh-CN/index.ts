@@ -36,6 +36,8 @@ import { backpackStocks } from "./backpackStocks";
 import { tradingWorkspace } from "./tradingWorkspace";
 import { automationDrawer } from "./automationDrawer";
 import { agentsDrawer } from "./agentsDrawer";
+import { readingDrawers } from "./readingDrawers";
+import { scoutBoards } from "./scoutBoards";
 
 /* ---------------------------------------------------------------------------
    Simplified Chinese.
@@ -61,6 +63,8 @@ export const zhCN: Messages = {
   ...tradingWorkspace,
   ...automationDrawer,
   ...agentsDrawer,
+  ...readingDrawers,
+  ...scoutBoards,
   ...agent,
   ...arena,
   ...assets,

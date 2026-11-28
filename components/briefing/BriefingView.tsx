@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Flame, Radio, Sprout, Sunrise } from "lucide-react";
 import { SkeletonRows } from "@/components/portfolio/primitives";
-import { DrawerCard } from "@/components/shell/RouteDrawer";
+import { DrawerCard, Tip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { briefingDate, briefingText, itemText } from "@/lib/briefing/format";
@@ -21,35 +22,44 @@ import { cn } from "@/lib/utils";
    happened and the source to read it at; then "And more" — the day's
    movers, stablecoin yields and signals as they stood at publication.
 
+   One edition at a time, named by its date. The edition is in the address
+   (`?day=`) — the same link the copied text carries — so the arrows step
+   through the archive by replacing it, and a link to a day with no edition
+   says so and shows the latest rather than failing.
+
    Numbers are drawn in the brand's figures. The keycap emoji of a posted
    digest are in the copied text only (lib/briefing/format.ts). A ticker the
    chart can show opens on it.
 --------------------------------------------------------------------------- */
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 interface State {
   data: BriefingResponse | null;
+  /** The day `data` answers — null for "the latest" — so a step to another day reads as pending, not as that day. */
+  answers: string | null;
   loading: boolean;
   failed: boolean;
 }
 
-function useBriefing(day: string | null): State & { reload: () => void } {
-  const [state, setState] = useState<State>({ data: null, loading: true, failed: false });
+function useBriefing(day: string | null): State & { pending: boolean; reload: () => void } {
+  const [state, setState] = useState<State>({ data: null, answers: null, loading: true, failed: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetch(day === null ? "/api/briefing" : `/api/briefing?day=${day}`)
+    fetch(day === null ? "/api/briefing" : `/api/briefing?day=${encodeURIComponent(day)}`)
       .then(async (response) => (await response.json()) as BriefingResponse)
       .then((data) => {
-        if (!cancelled) setState({ data, loading: false, failed: false });
+        if (!cancelled) setState({ data, answers: day, loading: false, failed: false });
       })
       .catch(() => {
-        if (!cancelled) setState((current) => ({ ...current, loading: false, failed: true }));
+        if (!cancelled) setState((current) => ({ ...current, answers: day, loading: false, failed: true }));
       });
     return () => {
       cancelled = true;
     };
   }, [day, attempt]);
-  return { ...state, reload: useCallback(() => setAttempt((value) => value + 1), []) };
+  return { ...state, pending: state.answers !== day, reload: useCallback(() => setAttempt((value) => value + 1), []) };
 }
 
 /** A signal's code-written title in the reader's language. */
@@ -96,13 +106,14 @@ function ItemRow({ item, index }: { item: BriefingItem; index: number }) {
         </h3>
         <p className="type-body-sm mt-1 text-text-secondary">{body}</p>
         <p className="type-label mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-text-muted">
+          <span className="sr-only">{t("Sources:")}</span>
           {item.sources.map((source) => (
             <a
               key={source.url}
               href={source.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-text-primary"
+              className="inline-flex items-center gap-1 text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
             >
               {source.name}
               <ExternalLink size={11} strokeWidth={1.5} aria-hidden />
@@ -210,11 +221,34 @@ function AndMore({ extras }: { extras: BriefingExtras }) {
   );
 }
 
+/** One step through the archive. Never `disabled`: a disabled button takes no focus, so its tooltip — why it is off — could not be read. */
+function StepButton({ label, off, onClick, children }: { label: string; off: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Tip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-disabled={off || undefined}
+        onClick={off ? undefined : onClick}
+        className={cn(
+          "grid size-9 place-items-center rounded-control border border-border-subtle",
+          "transition-colors duration-[var(--dur-fast)] ease-brand",
+          off ? "cursor-default text-text-muted opacity-50" : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+        )}
+      >
+        {children}
+      </button>
+    </Tip>
+  );
+}
+
 export function BriefingView() {
   const t = useT();
   const locale = useLocale();
-  const [day, setDay] = useState<string | null>(null);
-  const { data, loading, failed, reload } = useBriefing(day);
+  const router = useRouter();
+  const params = useSearchParams();
+  const requested = params.get("day");
+  const { data, loading, failed, pending, reload } = useBriefing(requested);
   const { state: copied, copy } = useCopy();
 
   const briefing = data?.briefing ?? null;
@@ -222,6 +256,9 @@ export function BriefingView() {
   const at = briefing === null ? -1 : days.indexOf(briefing.day);
   const older = at >= 0 ? (days[at + 1] ?? null) : null;
   const newer = at > 0 ? days[at - 1] : null;
+  /* The server answers a day it has no edition for with the latest; say so rather than pass one off as the other. */
+  const missing = !pending && requested !== null && briefing !== null && briefing.day !== requested;
+  const go = (day: string) => router.replace(`/briefing?day=${day}`, { scroll: false });
 
   if (loading && data === null) {
     return (
@@ -257,42 +294,82 @@ export function BriefingView() {
   }
 
   const published = new Date(briefing.publishedAt).toLocaleTimeString(intlLocale(locale), { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const date = briefingDate(briefing.day, locale);
+  const count = briefing.items.length;
 
   return (
     <>
-      <DrawerCard
-        icon={Sunrise}
-        title={t("Elyra Daily Briefing")}
-        right={
-          <Button
-            size="sm"
-            onClick={() => void copy(briefingText(briefing, locale, `${window.location.origin}/briefing?day=${briefing.day}`))}
-            aria-label={t("Copy the briefing as text")}
-          >
-            {copied === "copied" ? <Check size={14} strokeWidth={1.5} aria-hidden /> : <Copy size={14} strokeWidth={1.5} aria-hidden />}
-            {copied === "copied" ? t("Copied") : copied === "failed" ? t("Couldn't copy") : t("Copy")}
-          </Button>
-        }
-      >
-        <div className="flex items-center gap-2">
-          <Button size="icon" variant="ghost" disabled={older === null} onClick={() => setDay(older)} aria-label={t("Older briefing")}>
-            <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
-          </Button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="type-h2 text-text-primary">{briefingDate(briefing.day, locale)}</p>
-            <p className="type-label text-text-muted">{t("Published {time} UTC · {count} developments", { time: published, count: briefing.items.length })}</p>
-          </div>
-          <Button size="icon" variant="ghost" disabled={newer === null} onClick={() => setDay(newer)} aria-label={t("Newer briefing")}>
-            <ChevronRight size={16} strokeWidth={1.5} aria-hidden />
-          </Button>
-        </div>
+      {missing && (
+        <p role="status" className="type-body-sm rounded-card border border-caution/40 bg-caution-bg px-3 py-2 text-text-primary">
+          {DAY.test(requested ?? "")
+            ? t("No edition was published for {date}. This is the latest, {shown}.", { date: briefingDate(requested as string, locale), shown: date })
+            : t("That link does not name an edition. This is the latest, {shown}.", { shown: date })}
+        </p>
+      )}
 
-        <ol aria-label={t("Elyra Daily Briefing")} className="mt-2 flex list-none flex-col">
+      <section
+        aria-labelledby="briefing-edition"
+        aria-busy={pending || undefined}
+        className={cn(
+          "min-w-0 rounded-panel border border-border-subtle bg-surface-raised p-4 @max-[340px]:p-3",
+          "transition-opacity duration-[var(--dur-fast)] ease-brand",
+          pending && "opacity-60",
+        )}
+      >
+        <header className="flex flex-col gap-2 border-b border-border-subtle pb-3">
+          <p className="type-eyebrow flex items-center gap-1.5 text-text-muted">
+            <Sunrise size={12} strokeWidth={1.5} aria-hidden className="text-accent" />
+            {t("Elyra Daily Briefing")}
+          </p>
+          <div className="flex items-start gap-3">
+            <h2 id="briefing-edition" className="type-h1 min-w-0 flex-1 text-balance text-text-primary">
+              {date}
+            </h2>
+            <nav aria-label={t("Editions")} className="flex shrink-0 gap-1.5">
+              <StepButton
+                label={older === null ? t("No older edition") : t("Older edition: {date}", { date: briefingDate(older, locale) })}
+                off={older === null || pending}
+                onClick={() => older !== null && go(older)}
+              >
+                <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
+              </StepButton>
+              <StepButton
+                label={newer === null ? t("This is the latest edition") : t("Newer edition: {date}", { date: briefingDate(newer, locale) })}
+                off={newer === null || pending}
+                onClick={() => newer !== null && go(newer)}
+              >
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden />
+              </StepButton>
+            </nav>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="type-label text-text-muted">
+              {count === 1
+                ? t("Published {time} UTC · 1 development", { time: published })
+                : t("Published {time} UTC · {count} developments", { time: published, count })}
+            </p>
+            <Button
+              size="sm"
+              onClick={() => void copy(briefingText(briefing, locale, `${window.location.origin}/briefing?day=${briefing.day}`))}
+              aria-label={t("Copy the {date} briefing as text", { date })}
+              className={cn(copied === "copied" && "text-positive", copied === "failed" && "text-negative")}
+            >
+              {copied === "copied" ? <Check size={14} strokeWidth={1.75} aria-hidden /> : <Copy size={14} strokeWidth={1.5} aria-hidden />}
+              {copied === "copied" ? t("Copied") : copied === "failed" ? t("Couldn't copy") : t("Copy")}
+            </Button>
+            {/* Said aloud as well as shown: a label change is not announced. */}
+            <span aria-live="polite" className="sr-only">
+              {copied === "copied" ? t("Copied the {date} briefing", { date }) : copied === "failed" ? t("Could not copy the briefing") : ""}
+            </span>
+          </div>
+        </header>
+
+        <ol aria-label={t("Developments")} className="mt-1 flex list-none flex-col">
           {briefing.items.map((item, index) => (
             <ItemRow key={`${briefing.day}-${index}`} item={item} index={index} />
           ))}
         </ol>
-      </DrawerCard>
+      </section>
 
       <AndMore extras={briefing.extras} />
 

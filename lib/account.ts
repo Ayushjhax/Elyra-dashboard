@@ -1,4 +1,4 @@
-import { msg } from "@/lib/i18n/translate";
+import { englishTranslator, msg, type Translator } from "@/lib/i18n/translate";
 
 /* ---------------------------------------------------------------------------
    An account's sign-in method, in the words a person would use.
@@ -84,21 +84,22 @@ export function walletClientName(clientType: string | null): string | null {
 /**
  * How the person signed in, as a short badge: "Email account",
  * "Phantom wallet", "Google account". Null when the method is not known —
- * then nothing is shown rather than a guess.
+ * then nothing is shown rather than a guess. In the reader's language when
+ * the website passes its translator; English for the app, which does not.
  */
-export function signInLabel(method: LinkedAccountSummary | null): string | null {
+export function signInLabel(method: LinkedAccountSummary | null, t: Translator = englishTranslator): string | null {
   if (method === null) return null;
   switch (method.type) {
     case "wallet": {
       const client = walletClientName(method.walletClientType);
-      return client === null ? "Wallet sign-in" : `${client} wallet`;
+      return client === null ? t("Wallet sign-in") : t("{client} wallet", { client });
     }
     case "passkey":
-      return "Passkey";
+      return t("Passkey");
     case "guest":
-      return "Guest account";
+      return t("Guest account");
     default:
-      return `${methodLabel(method.type)} account`;
+      return t("{method} account", { method: t(methodLabel(method.type)) });
   }
 }
 

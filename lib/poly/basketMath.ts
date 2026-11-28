@@ -70,6 +70,59 @@ export function validateBasket(input: Record<string, unknown>): { basket: Basket
   return { basket: { name, stakeUsd: Math.round(stake * 100) / 100, legs } };
 }
 
+/* --- the draft, before anything is sent ------------------------------------------ */
+
+/**
+ * Where an outcome stands against the basket being put together: in it; not
+ * in it but another outcome of its market is, so picking it swaps the two;
+ * refused because the draft already holds `maxLegs` markets; or free to add.
+ */
+export type LegStatus = "added" | "swaps" | "full" | "free";
+
+export function legStatus(legs: readonly LegChoice[], leg: Pick<LegChoice, "conditionId" | "tokenId">): LegStatus {
+  if (legs.some((entry) => entry.tokenId === leg.tokenId)) return "added";
+  if (legs.some((entry) => entry.conditionId === leg.conditionId)) return "swaps";
+  return legs.length >= BASKET_LIMITS.maxLegs ? "full" : "free";
+}
+
+/** "+ Basket" pressed on one outcome: out if it was in, swapped for its market's other pick, unchanged when the draft is full. */
+export function toggleLeg(legs: readonly LegChoice[], leg: LegChoice): LegChoice[] {
+  switch (legStatus(legs, leg)) {
+    case "added":
+      return legs.filter((entry) => entry.tokenId !== leg.tokenId);
+    case "swaps":
+      return legs.map((entry) => (entry.conditionId === leg.conditionId ? leg : entry));
+    case "full":
+      return [...legs];
+    case "free":
+      return [...legs, leg];
+  }
+}
+
+export type BasketFormProblem = { kind: "legs"; have: number } | { kind: "stake" } | { kind: "full" };
+
+/**
+ * The draft form's own check: the bounds `validateBasket` applies to stake
+ * and legs, and the basket count `createBasket` holds, so "Make paper basket"
+ * is enabled exactly when the server would take the draft. A field and a
+ * kind, not a sentence, so the page words it in the reader's language.
+ */
+export function basketFormProblem(draft: { legs: number; stakeText: string; baskets: number }): BasketFormProblem | null {
+  if (draft.baskets >= BASKET_LIMITS.maxBaskets) return { kind: "full" };
+  if (draft.legs < BASKET_LIMITS.minLegs || draft.legs > BASKET_LIMITS.maxLegs) return { kind: "legs", have: draft.legs };
+  const stake = stakeOf(draft.stakeText);
+  if (stake === null || stake < BASKET_LIMITS.minStakeUsd || stake > BASKET_LIMITS.maxStakeUsd) return { kind: "stake" };
+  return null;
+}
+
+/** The stake field as a number of dollars, or null when it does not hold one. */
+export function stakeOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
 /** The stake split evenly, in cents, the remainder to the first legs. */
 export function splitStake(stakeUsd: number, legs: number): number[] {
   const cents = Math.round(stakeUsd * 100);

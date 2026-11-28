@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bookmark, ExternalLink, Heart, History, Link2, Newspaper, ShieldAlert } from "lucide-react";
+import { Bookmark, Check, ExternalLink, Heart, History, Link2, Newspaper, SearchX, ShieldAlert } from "lucide-react";
 import { SkeletonRows } from "@/components/portfolio/primitives";
 import { useElyraAuth } from "@/components/providers/PrivyClientProvider";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +42,17 @@ const CATEGORY_TONE: Partial<Record<EventItem["category"], string>> = {
   etf: "border-accent-quiet text-text-primary",
   regulation: "border-accent-quiet text-text-primary",
 };
+
+/* Likes and saves still on their way to the server. A read waits for them,
+   so moving to another filter — or away and back — never shows the state
+   from before a mark landed. Module scope: it outlives the drawer. */
+const marking = new Set<Promise<unknown>>();
+
+/* A post's actions: bordered, each naming what it does. */
+const ACTION = cn(
+  "type-label inline-flex h-9 items-center gap-1.5 rounded-control border px-3",
+  "transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover",
+);
 
 const dateOf = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -88,10 +99,11 @@ function Post({
             )}
           </span>
           <span className={cn("type-label ml-auto rounded-chip border px-1.5", CATEGORY_TONE[item.category] ?? "border-border-subtle text-text-secondary")}>
-            {CATEGORY_LABEL[item.category]}
+            <span className="sr-only">{t("Category:")} </span>
+            {t(CATEGORY_LABEL[item.category])}
           </span>
         </header>
-        <h3 id={`${item.key}-title`} className="type-body font-medium text-text-primary">
+        <h3 id={`${item.key}-title`} className="type-h2 text-pretty text-text-primary">
           {item.title}
         </h3>
         <p className="type-body-sm whitespace-pre-line text-text-secondary">{item.body}</p>
@@ -134,29 +146,24 @@ function Post({
             <ExternalLink size={12} strokeWidth={1.5} aria-hidden />
           </a>
         )}
-        <footer className="-ml-2 flex items-center gap-1">
+        <footer className="mt-1 flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-pressed={item.liked}
             aria-label={`${item.liked ? t("Unlike") : t("Like")}: ${item.title}`}
             onClick={() => onMark(item, "like")}
-            className={cn(
-              "type-label inline-flex h-9 items-center gap-1.5 rounded-control px-2 transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover",
-              item.liked ? "text-negative" : "text-text-muted hover:text-text-primary",
-            )}
+            className={cn(ACTION, item.liked ? "border-negative/50 text-negative" : "border-border-strong text-text-secondary hover:text-text-primary")}
           >
             <Heart size={15} strokeWidth={1.5} aria-hidden className={cn(item.liked && "fill-current")} />
-            {item.likes > 0 && <span className="tabular-nums">{item.likes}</span>}
+            {item.liked ? t("Liked") : t("Like")}
+            {item.likes > 0 && <span className="type-data-sm tabular-nums">{item.likes}</span>}
           </button>
           <button
             type="button"
             aria-pressed={item.saved}
-            aria-label={`${item.saved ? "Remove from saved" : t("Save")}: ${item.title}`}
+            aria-label={`${item.saved ? t("Remove from saved") : t("Save")}: ${item.title}`}
             onClick={() => onMark(item, "save")}
-            className={cn(
-              "type-label inline-flex h-9 items-center gap-1.5 rounded-control px-2 transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover",
-              item.saved ? "text-accent" : "text-text-muted hover:text-text-primary",
-            )}
+            className={cn(ACTION, item.saved ? "border-accent/60 text-accent" : "border-border-strong text-text-secondary hover:text-text-primary")}
           >
             <Bookmark size={15} strokeWidth={1.5} aria-hidden className={cn(item.saved && "fill-current")} />
             {item.saved ? t("Saved") : t("Save")}
@@ -165,11 +172,14 @@ function Post({
             type="button"
             aria-label={t("Copy: {title}", { title: item.title })}
             onClick={() => void copy(shareText)}
-            className="type-label inline-flex h-9 items-center gap-1.5 rounded-control px-2 text-text-muted transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover hover:text-text-primary"
+            className={cn(ACTION, state === "copied" ? "border-sage/60 text-positive" : state === "failed" ? "border-negative/50 text-negative" : "border-border-strong text-text-secondary hover:text-text-primary")}
           >
-            <Link2 size={15} strokeWidth={1.5} aria-hidden />
-            {state === "copied" ? t("Copied") : t("Share")}
+            {state === "copied" ? <Check size={15} strokeWidth={1.75} aria-hidden /> : <Link2 size={15} strokeWidth={1.5} aria-hidden />}
+            {state === "copied" ? t("Copied") : state === "failed" ? t("Couldn't copy") : t("Share")}
           </button>
+          <span aria-live="polite" className="sr-only">
+            {state === "copied" ? t("Copied a link to “{title}”", { title: item.title }) : ""}
+          </span>
         </footer>
       </div>
     </article>
@@ -193,6 +203,7 @@ export function EventsFeed() {
 
   const read = useCallback(
     async (wanted: EventFilter, before: string | null): Promise<EventsPage | null> => {
+      await Promise.allSettled([...marking]);
       try {
         const params = new URLSearchParams({ filter: wanted });
         if (before !== null) params.set("before", before);
@@ -250,7 +261,10 @@ export function EventsFeed() {
       );
     apply(on);
     setNotice(null);
-    const response = await authedFetch("/api/events/marks", { method: "POST", body: JSON.stringify({ itemKey: item.key, mark: kind, on }) }).catch(() => null);
+    const sent = authedFetch("/api/events/marks", { method: "POST", body: JSON.stringify({ itemKey: item.key, mark: kind, on }) }).catch(() => null);
+    marking.add(sent);
+    const response = await sent;
+    marking.delete(sent);
     if (response === null || !response.ok) {
       apply(!on);
       setNotice(t("That could not be saved. Try again."));
@@ -278,7 +292,7 @@ export function EventsFeed() {
               filter === option.id ? "border-accent bg-accent text-text-on-accent" : "border-border-subtle text-text-secondary hover:bg-surface-hover hover:text-text-primary",
             )}
           >
-            {option.label}
+            {t(option.label)}
           </button>
         ))}
       </div>
@@ -313,7 +327,18 @@ export function EventsFeed() {
             }
           />
         ) : (
-          <EmptyState icon={Newspaper} title={t("Nothing here yet")} body={t("No events in this view.")} />
+          <EmptyState
+            icon={SearchX}
+            title={t("Nothing under {filter} yet", { filter: t(FILTERS.find((option) => option.id === filter)?.label ?? "All") })}
+            body={t("No event in the feed matches this filter. Elyra posts here as things happen.")}
+            action={
+              filter !== "all" ? (
+                <Button size="sm" variant="quiet" onClick={() => { setState("loading"); setFilter("all"); }}>
+                  {t("Show all events")}
+                </Button>
+              ) : undefined
+            }
+          />
         )
       ) : (
         <>

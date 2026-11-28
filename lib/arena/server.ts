@@ -24,7 +24,10 @@ import {
   shareText,
   type Bar,
   type UpDown,
+  CONFIDENCE_MAX,
+  CONFIDENCE_MIN,
 } from "@/lib/arena/puzzle";
+import { normaliseHandle, profileProblem } from "@/lib/arena/profile";
 import { ArenaError, inviteCode } from "@/lib/arena/errors";
 import { MIN_PUZZLES_RANKED, rankLadder, type LadderEntrant } from "@/lib/arena/ladder";
 import { leagueSummaries } from "@/lib/arena/leagues";
@@ -139,8 +142,8 @@ function puzzleView(day: ArenaPuzzleDayRow, answer: { direction: UpDown; confide
 export async function answerPuzzle(userId: string, date: string, input: Record<string, unknown>): Promise<PuzzleView> {
   if (input.direction !== "up" && input.direction !== "down") throw new ArenaError("Choose up or down.");
   const confidence = input.confidence;
-  if (typeof confidence !== "number" || !Number.isInteger(confidence) || confidence < 50 || confidence > 99) {
-    throw new ArenaError("Confidence is a whole number from 50 to 99.");
+  if (typeof confidence !== "number" || !Number.isInteger(confidence) || confidence < CONFIDENCE_MIN || confidence > CONFIDENCE_MAX) {
+    throw new ArenaError(`Confidence is a whole number from ${CONFIDENCE_MIN} to ${CONFIDENCE_MAX}.`);
   }
   const day = await ensurePuzzle(date);
   const db = serviceClient();
@@ -305,10 +308,10 @@ export async function joinGroup(userId: string, code: unknown): Promise<void> {
 }
 
 export async function setProfile(userId: string, input: Record<string, unknown>): Promise<void> {
-  const handle = typeof input.handle === "string" && input.handle.trim().length > 0 ? input.handle.trim().toLowerCase() : null;
-  if (handle !== null && !/^[a-z0-9_]{3,20}$/.test(handle)) throw new ArenaError("A handle is 3–20 letters, numbers or underscores.");
+  const handle = normaliseHandle(input.handle);
   const isPublic = input.public === true;
-  if (isPublic && handle === null) throw new ArenaError("Choose a handle to go public.");
+  const problem = profileProblem({ handle, public: isPublic });
+  if (problem !== null) throw new ArenaError(problem);
   const db = serviceClient();
   if (handle === null) {
     /* A league shows its managers by handle, so a manager keeps one until the season ends. */

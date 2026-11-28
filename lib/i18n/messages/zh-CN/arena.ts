@@ -609,4 +609,120 @@ export const arena: Messages = {
     "纳斯达克股票 · trade[XYZ]",
   "Choose":
     "请选择",
+
+  /* The drawer's redesign: Today, Puzzle, League, Trades and Ladder. */
+  "Qualify after {count} puzzles.":
+    "完成 {count} 道谜题后上榜。",
+  "Nobody ranks here yet.":
+    "这里还没有人上榜。",
+  "Qualify after {count} settled calls.":
+    "{count} 次预测结算后上榜。",
+  "Profile saved.":
+    "资料已保存。",
+  "Your groups":
+    "你的小组",
+  "Your handle, puzzle rating, settled-call count and Brier score.":
+    "你的昵称、谜题评分、已结算预测数和 Brier 分数。",
+  "The same, on the Everyone ladder, and the calls you make public.":
+    "同上，显示在“所有人”排行榜上，另加你公开的预测。",
+  "Nothing while your profile is private.":
+    "资料设为私密时，什么也看不到。",
+  "A call's details":
+    "预测内容",
+  "Only where you share it — with everyone, or with one group.":
+    "仅在你分享的地方可见——对所有人，或对某个小组。",
+  "Your wallet":
+    "你的钱包",
+  "Never shown to anyone.":
+    "从不向任何人显示。",
+  "Public — show me on the Everyone ladder, and my public calls to everyone, under this handle":
+    "公开——以此昵称在“所有人”排行榜上显示我，并向所有人展示我的公开预测",
+  "Group name":
+    "小组名称",
+  "Snake draft":
+    "蛇形选秀",
+  "Friends join by code and draft markets in turn — crypto, memecoins, Nasdaq stocks. Once a market is picked, nobody else in the league can hold it.":
+    "好友通过邀请码加入，轮流选择市场——加密货币、表情包币、纳斯达克股票。一个市场被选中后，联赛中其他人都不能再持有它。",
+  "Head-to-head rounds":
+    "一对一轮次",
+  "Daily or weekly. Your score is your lineup's average move over the round; the better score wins.":
+    "每日或每周一轮。你的得分是阵容在本轮内的平均涨跌幅；得分高者获胜。",
+  "Manage your lineup":
+    "管理你的阵容",
+  "{moves} free-agent moves a round, a table, a champion and a recap after every round. Points only — nothing is staked.":
+    "每轮 {moves} 次自由球员调整，并有积分榜、冠军和每轮回顾。只有积分——不押注任何东西。",
+  "How leagues work":
+    "联赛如何进行",
+  "Edition {date} UTC":
+    "第 {date} 期（UTC）",
+  "Higher or lower in {hours} hours?":
+    "{hours} 小时后会更高还是更低？",
+  "A real chart, prices rebased to 100. The market and its date are hidden until you lock in; the shaded region is the next {hours} hours.":
+    "真实的图表，价格以 100 为基准。市场和日期在你锁定答案前隐藏；阴影区域是接下来的 {hours} 小时。",
+  "It was {market}, to {when} UTC.":
+    "这是 {market}，截至 UTC {when}。",
+  "{confidence}%":
+    "{confidence}%",
+  "{min}% never moves your rating. High confidence gains a little when right and costs a lot when wrong.":
+    "{min}% 永远不会改变你的评分。高信心答对时加分少，答错时扣分多。",
+  "At {confidence}%: right {gain}, wrong {loss}.":
+    "信心 {confidence}% 时：答对 {gain}，答错 {loss}。",
+  "Locking in…":
+    "正在锁定…",
+  "Choose higher or lower first.":
+    "请先选择更高或更低。",
+  "You said higher at {confidence}%.":
+    "你以 {confidence}% 的信心选择了更高。",
+  "You said lower at {confidence}%.":
+    "你以 {confidence}% 的信心选择了更低。",
+  "Today's puzzle":
+    "今日谜题",
+  "Not played · Rating {rating}":
+    "尚未参与 · 评分 {rating}",
+  "Rating {rating}":
+    "评分 {rating}",
+  "Review today's chart":
+    "回顾今日图表",
+  "No open calls.":
+    "没有进行中的预测。",
+  "View trades":
+    "查看交易",
+  "No open trades.":
+    "没有持仓中的交易。",
+  "1 open trade.":
+    "1 笔持仓中的交易。",
+  "{count} open trades.":
+    "{count} 笔持仓中的交易。",
+  "Planned reward / risk":
+    "计划盈亏比",
+  "Set a target and a stop within the limits: the plan the review judges.":
+    "在限额内设置目标和止损：复盘依据的就是这个计划。",
+  "Modeled fees and slippage":
+    "模拟手续费与滑点",
+  "The paper engine's own costs: each fill pays slippage against the mid, and each leg pays the taker fee. No order reaches an exchange.":
+    "模拟引擎自身的成本：每次成交按中间价计入滑点，每一腿支付吃单手续费。不会有订单发送到交易所。",
+  "Fee {fee}% · Slippage {slippage}% a fill":
+    "手续费 {fee}% · 每次成交滑点 {slippage}%",
+  "About {cost} for a round trip of {size} if the price does not move.":
+    "若价格不变，{size} 的一次往返约花费 {cost}。",
+  "Reviews use the risk you planned, so more size or leverage never improves a grade.":
+    "复盘以你计划的风险为准，所以加大仓位或杠杆永远不会提高评级。",
+  "Choose a handle: 3–20 letters, numbers or underscores.":
+    "请设置昵称：3–20 个字母、数字或下划线。",
+  "A handle is 3–20 letters, numbers or underscores.":
+    "昵称为 3–20 个字母、数字或下划线。",
+  "Choose a handle to go public.":
+    "公开前请先设置昵称。",
+  "Choose one of Elyra's markets.":
+    "请选择 Elyra 支持的市场。",
+  "Choose long or short.":
+    "请选择做多或做空。",
+  "Size must be between ${min} and ${max}.":
+    "仓位须在 ${min} 至 ${max} 之间。",
+  "Take-profit must be between {min}% and {max}%.":
+    "止盈须在 {min}% 至 {max}% 之间。",
+  "Stop-loss must be between {min}% and {max}%.":
+    "止损须在 {min}% 至 {max}% 之间。",
+  "At that leverage the position would be liquidated before the stop-loss. Lower one of them.":
+    "在该杠杆下，仓位会在触及止损前被强平。请降低其中一项。",
 };

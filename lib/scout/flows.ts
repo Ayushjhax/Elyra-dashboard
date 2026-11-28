@@ -48,7 +48,11 @@ export interface FlowSignal {
   wallets: number;
   /** Wallets that opened the other side. */
   against: number;
-  /** Dollars the cohort put on this side. */
+  /**
+   * Everything the cohort bought (a long signal) or sold (a short) in this
+   * market in the window — opening and closing fills alike, so it is the
+   * market's flow on that side of the book, not only the new positions.
+   */
   usd: number;
   lastAt: number;
 }

@@ -132,3 +132,20 @@ export function snowflakeTime(statusId: string, now: number = Date.now()): strin
 export function splitLinks(input: string, max: number): string[] {
   return [...new Set(input.split(/[\s,]+/).map((part) => part.trim()).filter((part) => part !== ""))].slice(0, max);
 }
+
+export type LinkBoxProblem = { kind: "too_many"; extra: number } | { kind: "not_link"; entry: string };
+
+/**
+ * What the link box holds before anything is sent: its distinct links, and
+ * why it cannot be read as it stands — more links than `max`, or an entry
+ * that is not a link Scout reads (the same gate the server applies first).
+ * The box is refused whole rather than read in part, so nothing pasted is
+ * silently left out.
+ */
+export function readLinkBox(input: string, max: number): { links: string[]; problem: LinkBoxProblem | null } {
+  const links = splitLinks(input, Number.POSITIVE_INFINITY);
+  const bad = links.find((entry) => !parseLink(entry).ok);
+  if (bad !== undefined) return { links, problem: { kind: "not_link", entry: bad } };
+  if (links.length > max) return { links, problem: { kind: "too_many", extra: links.length - max } };
+  return { links, problem: null };
+}

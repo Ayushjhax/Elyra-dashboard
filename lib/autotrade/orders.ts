@@ -1,4 +1,5 @@
 import { LIMITS, marketFor, type RuleMode, type Side } from "@/lib/autotrade/rules";
+import { englishTranslator, type Translator } from "@/lib/i18n/translate";
 
 /* ---------------------------------------------------------------------------
    Limit orders: open a long or a short when the price reaches a level, with
@@ -120,27 +121,31 @@ export interface MarketOrderInput {
 const between = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
 
-/** A market order as typed, checked against the limits, or what is wrong with it in words. */
-export function validateMarketOrder(input: Record<string, unknown>): { order: MarketOrderInput } | { error: string } {
+/**
+ * A market order as typed, checked against the limits, or what is wrong with
+ * it in words. `t` words a refusal for the reader; the server and voice pass
+ * none and keep the English.
+ */
+export function validateMarketOrder(input: Record<string, unknown>, t: Translator = englishTranslator): { order: MarketOrderInput } | { error: string } {
   const market = marketFor(input.coin);
-  if (market === null) return { error: "Choose one of Elyra's markets." };
-  if (input.side !== "long" && input.side !== "short") return { error: "Choose long or short." };
+  if (market === null) return { error: t("Choose one of Elyra's markets.") };
+  if (input.side !== "long" && input.side !== "short") return { error: t("Choose long or short.") };
   const { sizeUsd, leverage, takeProfitPct, stopLossPct } = input;
 
   if (!between(sizeUsd, LIMITS.minSizeUsd, LIMITS.maxSizeUsd)) {
-    return { error: `Size must be between $${LIMITS.minSizeUsd} and $${LIMITS.maxSizeUsd.toLocaleString("en-US")}.` };
+    return { error: t("Size must be between ${min} and ${max}.", { min: LIMITS.minSizeUsd, max: LIMITS.maxSizeUsd.toLocaleString("en-US") }) };
   }
   if (!between(leverage, 1, LIMITS.maxLeverage) || !Number.isInteger(leverage)) {
-    return { error: `Leverage must be a whole number from 1 to ${LIMITS.maxLeverage}.` };
+    return { error: t("Leverage must be a whole number from 1 to {max}.", { max: LIMITS.maxLeverage }) };
   }
   if (!between(takeProfitPct, LIMITS.minTakeProfitPct, LIMITS.maxTakeProfitPct)) {
-    return { error: `Take-profit must be between ${LIMITS.minTakeProfitPct}% and ${LIMITS.maxTakeProfitPct}%.` };
+    return { error: t("Take-profit must be between {min}% and {max}%.", { min: LIMITS.minTakeProfitPct, max: LIMITS.maxTakeProfitPct }) };
   }
   if (!between(stopLossPct, LIMITS.minStopLossPct, LIMITS.maxStopLossPct)) {
-    return { error: `Stop-loss must be between ${LIMITS.minStopLossPct}% and ${LIMITS.maxStopLossPct}%.` };
+    return { error: t("Stop-loss must be between {min}% and {max}%.", { min: LIMITS.minStopLossPct, max: LIMITS.maxStopLossPct }) };
   }
   if (stopLossPct * leverage >= 80) {
-    return { error: "At that leverage the position would be liquidated before the stop-loss. Lower one of them." };
+    return { error: t("At that leverage the position would be liquidated before the stop-loss. Lower one of them.") };
   }
   return {
     order: {

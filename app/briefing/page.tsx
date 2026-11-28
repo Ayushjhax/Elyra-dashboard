@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Sunrise } from "lucide-react";
 import { BriefingView } from "@/components/briefing/BriefingView";
 import { RouteDrawer } from "@/components/shell/RouteDrawer";
@@ -22,8 +23,12 @@ export default function BriefingPage() {
       icon={<Sunrise size={28} strokeWidth={1.5} />}
       title={msg("Daily briefing")}
       subtitle={msg("What happened in crypto, every morning")}
+      tone="graphite"
     >
-      <BriefingView />
+      {/* The edition is read from the address (`?day=`). */}
+      <Suspense>
+        <BriefingView />
+      </Suspense>
     </RouteDrawer>
   );
 }

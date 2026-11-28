@@ -8,10 +8,13 @@ import { cn } from "@/lib/utils";
 
 /* The Arena's small parts, shared by every tab: fields, cards, a problem line, a copy button. */
 
-/* 16px on a touch screen comes from the app's own rule for fields (app/globals.css). */
+/* 16px on a touch screen comes from the app's own rule for fields (app/globals.css).
+   Inputs take --border-strong (brand doc 1.3); focus is the global
+   :focus-visible ring, which a utility cannot override — a ring here as
+   well would draw two. */
 export const field = cn(
-  "type-data h-[var(--control-h)] w-full min-w-0 rounded-control border border-border-subtle bg-surface-base px-3",
-  "text-text-primary outline-none placeholder:text-text-muted focus-visible:ring-2 focus-visible:ring-focus-ring",
+  "type-data h-[var(--control-h)] w-full min-w-0 rounded-control border border-border-strong bg-surface-base px-3",
+  "text-text-primary placeholder:text-text-muted",
 );
 
 export function Label({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
@@ -73,16 +76,44 @@ export function ShareLine({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** Figures side by side, parted by fine dividers: the puzzle's rating, streak and played count. */
 export function Stats({ items }: { items: readonly (readonly [string, string])[] }) {
   return (
-    <dl className="grid grid-cols-3 gap-2">
+    <dl className="grid grid-cols-3 divide-x divide-border-subtle border-y border-border-subtle py-3">
       {items.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 flex-col gap-0.5 rounded-control border border-border-subtle bg-surface-base px-2.5 py-2">
-          <dt className="type-label truncate text-text-muted">{label}</dt>
-          <dd className="type-data truncate text-text-primary">{value}</dd>
+        <div key={label} className="flex min-w-0 flex-col gap-0.5 px-3 first:pl-0">
+          <dt className="type-label truncate text-text-secondary">{label}</dt>
+          <dd className="type-h2 truncate tabular-nums text-text-primary">{value}</dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * A compact line of the Today page: an eyebrow, what is in play, and the
+ * button that opens its tab. The button sits beside the words, or under
+ * them once the column is too narrow for both.
+ */
+export function Row({ eyebrow, children, action }: { eyebrow: string; children: React.ReactNode; action: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle py-3.5 @max-[22rem]:flex-col @max-[22rem]:items-stretch">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="type-eyebrow text-text-muted">{eyebrow}</span>
+        {children}
+      </div>
+      <div className="shrink-0 @max-[22rem]:self-start">{action}</div>
+    </div>
+  );
+}
+
+/** A tab's heading, with whatever sits at its right. */
+export function TabTitle({ title, right }: { title: string; right?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <h2 className="type-h1 min-w-0 text-text-primary">{title}</h2>
+      {right}
+    </div>
   );
 }
 

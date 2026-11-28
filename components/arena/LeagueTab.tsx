@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Trophy } from "lucide-react";
 import { Card, CopyButton, Done, Label, Problem, ShareLine, field, pctTone } from "@/components/arena/parts";
+import { profileProblem } from "@/lib/arena/profile";
 import { InfoTip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -190,27 +191,56 @@ function JoinLeague({ feed, onDone }: { feed: ArenaFeed; onDone: (id: string) =>
 function HandleFirst({ data, feed }: { data: ArenaResponse; feed: ArenaFeed }) {
   const t = useT();
   const [handle, setHandle] = useState("");
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <Card title={t("Choose a handle")}>
+    <section aria-labelledby="league-handle-title" className="flex flex-col gap-3">
+      <h2 id="league-handle-title" className="type-h1 text-text-primary">
+        {t("Choose a handle")}
+      </h2>
       <p className="type-body-sm text-text-secondary">{t("A league shows its managers by handle — never by wallet. Pick one to create or join a league.")}</p>
       <form
-        className="flex flex-wrap items-end gap-2"
+        noValidate
+        className="flex items-end gap-2 @max-[22rem]:flex-col @max-[22rem]:items-stretch"
         onSubmit={(event) => {
           event.preventDefault();
-          void feed.write("/api/arena/profile", "POST", { handle, public: data.profile.public }).then((result) => setProblem(result.error));
+          if (busy) return;
+          /* The same rule as the Ladder's profile form and the server: refused here, in its words, before anything is sent. */
+          const local = profileProblem({ handle, public: data.profile.public, required: true }, t);
+          if (local !== null) return setProblem(local);
+          setBusy(true);
+          setProblem(null);
+          void feed
+            .write("/api/arena/profile", "POST", { handle, public: data.profile.public })
+            .then((result) => setProblem(result.error))
+            .finally(() => setBusy(false));
         }}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Label htmlFor="league-handle">{t("Handle")}</Label>
-          <input id="league-handle" className={field} value={handle} onChange={(event) => setHandle(event.target.value)} placeholder={t("3–20 letters, numbers or _")} />
+          <input
+            id="league-handle"
+            className={cn(field, problem !== null && "border-negative/60")}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={handle}
+            aria-invalid={problem !== null ? true : undefined}
+            aria-describedby={problem !== null ? "league-handle-problem" : undefined}
+            onChange={(event) => setHandle(event.target.value)}
+            placeholder={t("3–20 letters, numbers or _")}
+          />
         </div>
-        <Button type="submit" size="sm" variant="accent">
-          {t("Save handle")}
+        <Button type="submit" variant="accent" disabled={busy}>
+          {busy ? t("Saving") : t("Save handle")}
         </Button>
       </form>
-      <Problem text={problem} />
-    </Card>
+      {problem !== null && (
+        <p id="league-handle-problem" role="alert" className="type-label text-negative">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -678,18 +708,23 @@ function LeagueDetail({ id, onGone }: { id: string; onGone: () => void }) {
   );
 }
 
+/** The rules, in three short parts — the draft, the rounds, the lineup. */
 function HowItWorks() {
   const t = useT();
+  const parts: [string, string][] = [
+    [t("Snake draft"), t("Friends join by code and draft markets in turn — crypto, memecoins, Nasdaq stocks. Once a market is picked, nobody else in the league can hold it.")],
+    [t("Head-to-head rounds"), t("Daily or weekly. Your score is your lineup's average move over the round; the better score wins.")],
+    [t("Manage your lineup"), t("{moves} free-agent moves a round, a table, a champion and a recap after every round. Points only — nothing is staked.", { moves: MOVES_PER_ROUND })],
+  ];
   return (
-    <ul className="type-body-sm flex list-disc flex-col gap-1 pl-5 text-text-secondary">
-      <li>
-        {t(
-          "Friends join with a code and snake-draft markets — crypto, memecoins, Nasdaq stocks. Once a market is picked, nobody else in the league can hold it.",
-        )}
-      </li>
-      <li>{t("Then it is head-to-head, a day or a week a round. Your score is the average move of your lineup over the round; the better score wins.")}</li>
-      <li>{t("Two free-agent moves a round, a table, a champion, and a recap after every round. Points only — nothing is staked.")}</li>
-    </ul>
+    <dl className="flex flex-col divide-y divide-border-subtle">
+      {parts.map(([term, text]) => (
+        <div key={term} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 @max-[22rem]:grid-cols-1">
+          <dt className="type-panel-title text-text-primary">{term}</dt>
+          <dd className="type-body-sm text-text-secondary">{text}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -705,11 +740,14 @@ export function LeagueTab({ data, feed, focus, onFocus }: { data: ArenaResponse;
 
   if (data.profile.handle === null) {
     return (
-      <div className="flex flex-col gap-3">
-        <Card title={t("Leagues")}>
-          <HowItWorks />
-        </Card>
+      <div className="@container flex flex-col gap-5">
         <HandleFirst data={data} feed={feed} />
+        <section aria-labelledby="league-how-title" className="flex flex-col gap-3 border-t border-border-subtle pt-5">
+          <h2 id="league-how-title" className="type-h1 text-text-primary">
+            {t("How leagues work")}
+          </h2>
+          <HowItWorks />
+        </section>
       </div>
     );
   }
@@ -730,7 +768,7 @@ export function LeagueTab({ data, feed, focus, onFocus }: { data: ArenaResponse;
             </Button>
           </div>
         )}
-        <Card title={t("How a league works")}>
+        <Card title={t("How leagues work")} className="@container">
           <HowItWorks />
         </Card>
         <Card title={t("New league")}>

@@ -27,7 +27,7 @@ const one = (value: string | string[] | undefined): string | null => (typeof val
 export default async function ArenaPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const query = await searchParams;
   return (
-    <RouteDrawer label={msg("Arena")} icon={<Swords size={28} strokeWidth={1.5} />} title={msg("Arena")} subtitle={msg("Play, compete, trade on paper")}>
+    <RouteDrawer tone="graphite" label={msg("Arena")} icon={<Swords size={28} strokeWidth={1.5} />} title={msg("Arena")} subtitle={msg("Play, compete, trade on paper")}>
       <ArenaView initialTab={one(query.tab)} trade={one(query.trade)} league={one(query.league)} />
     </RouteDrawer>
   );

@@ -175,23 +175,25 @@ function ExpandToggle({ icons }: { icons: boolean }) {
           ) : (
             <ChevronsRight size={18} strokeWidth={1.5} aria-hidden className="shrink-0" />
           )}
-          <span className="rail-label type-label">{t("Collapse")}</span>
+          {/* Its whole name: the label shows only while the rail is expanded, and "Collapse" alone is the Events category's word. */}
+          <span className="rail-label type-label">{label}</span>
         </button>
   );
 
   return icons ? (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="right">{t(label)}</TooltipContent>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   ) : (
     button
   );
 }
 
-function SettingsMenu() {
+function SettingsMenu({ icons }: { icons: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(false);
   const resetLayout = useElyraStore((state) => state.resetLayout);
   const setCommandOpen = useElyraStore((state) => state.setCommandOpen);
   const balancesHidden = useElyraStore((state) => state.balancesHidden);
@@ -213,23 +215,31 @@ function SettingsMenu() {
       align="end"
       className="max-h-[min(640px,calc(100dvh-24px))] w-60 overflow-y-auto p-1.5"
       trigger={
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="rail-settings"
-          aria-haspopup="dialog"
-          aria-label={t("Workspace settings")}
-          onClick={() => setOpen(!open)}
-          className={cn(
-            ITEM,
-            open
-              ? "bg-surface-hover text-text-primary"
-              : "text-text-muted hover:bg-surface-hover hover:text-text-primary",
-          )}
-        >
-          <Settings size={18} strokeWidth={1.5} aria-hidden className="shrink-0" />
-          <span className="rail-label type-label">{t("Settings")}</span>
-        </button>
+        /* Named on hover and focus while the labels are hidden, like the
+           toggle above and the avatar below; the same element either way,
+           so opening the menu never remounts the button that has focus. */
+        <Tooltip open={tip && icons && !open} onOpenChange={setTip}>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="rail-settings"
+              aria-haspopup="dialog"
+              aria-label={t("Workspace settings")}
+              onClick={() => setOpen(!open)}
+              className={cn(
+                ITEM,
+                open
+                  ? "bg-surface-hover text-text-primary"
+                  : "text-text-muted hover:bg-surface-hover hover:text-text-primary",
+              )}
+            >
+              <Settings size={18} strokeWidth={1.5} aria-hidden className="shrink-0" />
+              <span className="rail-label type-label">{t("Settings")}</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">{t("Workspace settings")}</TooltipContent>
+        </Tooltip>
       }
     >
       <p className="type-eyebrow px-2.5 pb-1 pt-1.5 text-text-muted">{t("Workspace")}</p>
@@ -430,7 +440,7 @@ export function NavRail({
 
       <div className="flex shrink-0 flex-col gap-1 border-t border-border-subtle px-2.5 py-3 short:gap-0.5 short:py-2">
         <ExpandToggle icons={icons} />
-        <SettingsMenu />
+        <SettingsMenu icons={icons} />
         <RailAccount icons={icons} />
       </div>
     </nav>

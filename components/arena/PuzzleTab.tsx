@@ -1,25 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Swords } from "lucide-react";
-import { Card, Label, Problem, ShareLine, Stats, rating } from "@/components/arena/parts";
+import { Problem, ShareLine, Stats, TabTitle, rating } from "@/components/arena/parts";
 import { PuzzleChart } from "@/components/arena/PuzzleChart";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { HIDDEN_BARS } from "@/lib/arena/puzzle";
+import { CONFIDENCE_MAX, CONFIDENCE_MIN, HIDDEN_BARS, nextRating } from "@/lib/arena/puzzle";
 import type { PuzzleView } from "@/lib/arena/types";
 import type { ArenaFeed } from "@/lib/arena/useArena";
 import { marketFor } from "@/lib/autotrade/rules";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
-/* Play: the daily chart puzzle — one real chart a day, the same for everyone, scored on calibration. */
+/* ---------------------------------------------------------------------------
+   Play: the daily chart puzzle — one real chart a day, the same for everyone,
+   scored on calibration.
+
+   Two dates, never confused: the puzzle's edition (today, UTC) is shown; the
+   chart's own market and moment in history stay hidden until the answer is
+   accepted, along with what came next. The answer is the server's to accept
+   once — a second press while the first is in flight sends nothing, and a
+   return to the tab shows the answered state from the server.
+
+   The confidence slider runs over the server's own range
+   (CONFIDENCE_MIN–CONFIDENCE_MAX), and what is at stake at the chosen
+   confidence is the rating rule itself (nextRating), not a description of it.
+--------------------------------------------------------------------------- */
+
+const signed = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
 
 export function PuzzleTab({ puzzle, error, feed }: { puzzle: PuzzleView | null; error: string | null; feed: ArenaFeed }) {
   const t = useT();
+  const id = useId();
   const [direction, setDirection] = useState<"up" | "down" | null>(null);
   const [confidence, setConfidence] = useState(60);
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   if (puzzle === null) {
@@ -28,59 +45,99 @@ export function PuzzleTab({ puzzle, error, feed }: { puzzle: PuzzleView | null; 
   const answer = puzzle.answer;
   const reveal = puzzle.reveal;
   const vsBot = puzzle.rating - puzzle.bots.momentum;
+  const gain = nextRating(puzzle.rating, confidence, true) - puzzle.rating;
+  const loss = nextRating(puzzle.rating, confidence, false) - puzzle.rating;
+
+  const lockIn = () => {
+    if (direction === null || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setProblem(null);
+    void feed
+      .write("/api/arena/puzzle", "POST", { direction, confidence })
+      .then((result) => setProblem(result.error))
+      .finally(() => {
+        sending.current = false;
+        setBusy(false);
+      });
+  };
 
   return (
-    <Card title={t("Puzzle #{number}", { number: puzzle.number })} right={<span className="type-label text-text-muted">{t("{date} UTC", { date: puzzle.date })}</span>}>
-      <p className="type-body-sm text-text-secondary">
-        {t("A real chart, market and date hidden, prices rebased to 100. Will it be higher or lower {HIDDEN_BARS} hours after the last bar?", { HIDDEN_BARS })}
-      </p>
-      <PuzzleChart visible={puzzle.visible} reveal={reveal?.bars ?? null} />
-      {reveal === null && (
-        <p className="type-label text-text-muted">{t("The shaded region is the next {HIDDEN_BARS} hours, hidden until you answer.", { HIDDEN_BARS })}</p>
-      )}
+    <div className="flex flex-col gap-4">
+      <TabTitle title={t("Puzzle #{number}", { number: puzzle.number })} right={<span className="type-data-sm shrink-0 text-text-secondary">{t("Edition {date} UTC", { date: puzzle.date })}</span>} />
+      <h3 className="type-h2 text-text-primary">{t("Higher or lower in {hours} hours?", { hours: HIDDEN_BARS })}</h3>
+
+      <div className="flex flex-col gap-1.5">
+        <PuzzleChart visible={puzzle.visible} reveal={reveal?.bars ?? null} />
+        <p className="type-label text-text-muted">
+          {reveal === null
+            ? t("A real chart, prices rebased to 100. The market and its date are hidden until you lock in; the shaded region is the next {hours} hours.", { hours: HIDDEN_BARS })
+            : t("It was {market}, to {when} UTC.", {
+                market: marketFor(reveal.market)?.label ?? reveal.market,
+                when: new Date(reveal.endsAt).toISOString().slice(0, 16).replace("T", " "),
+              })}
+        </p>
+      </div>
 
       {answer === null ? (
         <form
-          className="flex flex-col gap-3"
+          noValidate
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (direction === null) {
-              setProblem(t("Choose up or down."));
-              return;
-            }
-            setBusy(true);
-            void feed
-              .write("/api/arena/puzzle", "POST", { direction, confidence })
-              .then((result) => setProblem(result.error))
-              .finally(() => setBusy(false));
+            lockIn();
           }}
         >
-          <div className="flex gap-2" role="group" aria-label={t("Direction")}>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("Direction")}>
             {(["up", "down"] as const).map((option) => (
-              <Button key={option} type="button" size="sm" variant={direction === option ? "accent" : "quiet"} aria-pressed={direction === option} onClick={() => setDirection(option)}>
+              <button
+                key={option}
+                type="button"
+                aria-pressed={direction === option}
+                onClick={() => setDirection(option)}
+                className={cn(
+                  "type-body h-11 rounded-control border font-medium transition-colors duration-[var(--dur-fast)] ease-brand",
+                  direction === option ? "border-border-accent bg-surface-active text-text-primary" : "border-border-strong bg-surface-base text-text-primary hover:bg-surface-hover",
+                )}
+              >
                 {option === "up" ? t("Higher") : t("Lower")}
-              </Button>
+              </button>
             ))}
           </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="puzzle-confidence">{t("Confidence: {confidence}%", { confidence })}</Label>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-confidence`} className="type-body text-text-primary">
+              {t("Confidence: {confidence}%", { confidence })}
+            </label>
             <input
-              id="puzzle-confidence"
+              id={`${id}-confidence`}
               type="range"
-              min={50}
-              max={99}
+              min={CONFIDENCE_MIN}
+              max={CONFIDENCE_MAX}
+              step={1}
               value={confidence}
+              aria-valuetext={t("{confidence}%", { confidence })}
+              aria-describedby={`${id}-stake`}
               onChange={(event) => setConfidence(Number(event.target.value))}
-              className="w-full accent-[var(--accent)]"
+              className="h-6 w-full accent-[var(--accent)]"
             />
-            <p className="type-label text-text-muted">
-              {t("50% never moves your rating. High confidence gains a little when right and costs a lot when wrong.")}
+            <p id={`${id}-stake`} className="type-label text-text-secondary">
+              {t("{min}% never moves your rating. High confidence gains a little when right and costs a lot when wrong.", { min: CONFIDENCE_MIN })}{" "}
+              <span className="tabular-nums text-text-primary">
+                {t("At {confidence}%: right {gain}, wrong {loss}.", { confidence, gain: signed(gain), loss: signed(loss) })}
+              </span>
             </p>
           </div>
-          <div>
-            <Button type="submit" size="sm" variant="accent" disabled={busy}>
-              {t("Lock in")}
+
+          <div className="flex flex-col items-start gap-1.5">
+            <Button type="submit" variant="accent" className="disabled:bg-surface-hover" disabled={busy || direction === null} aria-busy={busy || undefined} aria-describedby={direction === null ? `${id}-need` : undefined}>
+              {busy ? t("Locking in…") : t("Lock in")}
             </Button>
+            {direction === null && (
+              <p id={`${id}-need`} className="type-label text-text-muted">
+                {t("Choose higher or lower first.")}
+              </p>
+            )}
           </div>
           <Problem text={problem} />
         </form>
@@ -89,16 +146,11 @@ export function PuzzleTab({ puzzle, error, feed }: { puzzle: PuzzleView | null; 
           <p className={cn("type-h2", answer.correct ? "text-positive" : "text-negative")}>
             {answer.correct ? t("Correct") : t("Wrong")} — {reveal?.outcome === "up" ? t("it rose") : t("it fell")} {Math.abs(reveal?.changePct ?? 0).toFixed(2)}%
           </p>
-          {reveal !== null && (
-            <p className="type-body-sm text-text-secondary">
-              {t("It was {value}, to {value2} UTC.", {
-                value: marketFor(reveal.market)?.label ?? reveal.market,
-                value2: new Date(reveal.endsAt).toISOString().slice(0, 16).replace("T", " "),
-              })}
-            </p>
-          )}
-          <p className="type-data text-text-primary">
-            {t("Rating {ratingBefore} → {ratingAfter}", { ratingBefore: rating(answer.ratingBefore), ratingAfter: rating(answer.ratingAfter) })}
+          <p className="type-body-sm text-text-secondary">
+            {answer.direction === "up"
+              ? t("You said higher at {confidence}%.", { confidence: answer.confidence })
+              : t("You said lower at {confidence}%.", { confidence: answer.confidence })}{" "}
+            <span className="tabular-nums text-text-primary">{t("Rating {ratingBefore} → {ratingAfter}", { ratingBefore: rating(answer.ratingBefore), ratingAfter: rating(answer.ratingAfter) })}</span>
           </p>
           <ShareLine text={answer.share} label={t("Copy your result")} />
         </div>
@@ -112,7 +164,7 @@ export function PuzzleTab({ puzzle, error, feed }: { puzzle: PuzzleView | null; 
         ]}
       />
 
-      <div className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
+      <div className="flex flex-col gap-1.5">
         <h3 className="type-eyebrow text-text-muted">{t("Beat the bot")}</h3>
         <p className="type-body-sm text-text-secondary">
           {t("Coin-flip bot {coinFlip} · Momentum bot {momentum}", { coinFlip: rating(puzzle.bots.coinFlip), momentum: rating(puzzle.bots.momentum) })}
@@ -133,6 +185,6 @@ export function PuzzleTab({ puzzle, error, feed }: { puzzle: PuzzleView | null; 
               : t("The momentum bot is {value} ahead of you.", { value: rating(-vsBot) })}
         </p>
       </div>
-    </Card>
+    </div>
   );
 }

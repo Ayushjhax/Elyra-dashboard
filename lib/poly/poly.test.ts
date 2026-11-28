@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { basketTotals, payoutOf, splitStake, validateBasket } from "@/lib/poly/basketMath";
+import {
+  BASKET_LIMITS,
+  basketFormProblem,
+  basketTotals,
+  legStatus,
+  payoutOf,
+  splitStake,
+  stakeOf,
+  toggleLeg,
+  validateBasket,
+  type LegChoice,
+} from "@/lib/poly/basketMath";
 import { bookSums, movers, polyConsensus, toLite, toPosition, type GammaMarketLite, type PolyPosition } from "@/lib/poly/scanMath";
 
 /* Poly scan's and Poly baskets' arithmetic. */
@@ -121,6 +132,64 @@ describe("paper baskets", () => {
     expect(validateBasket({ name: "Fed", stakeUsd: 100, legs: [leg(CONDITION, "1"), leg(CONDITION, "2")] })).toMatchObject({ error: "A basket holds one outcome per market." });
     expect(validateBasket({ name: "Fed", stakeUsd: 100, legs: [leg("0x12", "1"), leg(OTHER, "2")] })).toMatchObject({ error: expect.stringContaining("Polymarket outcome") });
     expect(validateBasket({ name: "", stakeUsd: 100, legs: [] })).toMatchObject({ error: expect.stringContaining("Name") });
+  });
+
+  describe("the draft", () => {
+    const pick = (market: number, outcome: number): LegChoice => ({
+      conditionId: `0x${market.toString(16).padStart(64, "0")}`,
+      tokenId: String(market * 10 + outcome),
+      outcome: outcome === 0 ? "Yes" : "No",
+      question: `Market ${market}`,
+      slug: null,
+      eventSlug: null,
+    });
+
+    it("adds an outcome, and takes it out on a second press", () => {
+      const once = toggleLeg([], pick(1, 0));
+      expect(once).toEqual([pick(1, 0)]);
+      expect(legStatus(once, pick(1, 0))).toBe("added");
+      expect(toggleLeg(once, pick(1, 0))).toEqual([]);
+    });
+
+    it("swaps a market's pick in place rather than holding both sides", () => {
+      const draft = [pick(1, 0), pick(2, 0)];
+      expect(legStatus(draft, pick(1, 1))).toBe("swaps");
+      expect(toggleLeg(draft, pick(1, 1))).toEqual([pick(1, 1), pick(2, 0)]);
+    });
+
+    it("refuses a ninth market but still swaps within the eight", () => {
+      const full = Array.from({ length: BASKET_LIMITS.maxLegs }, (_, index) => pick(index + 1, 0));
+      expect(legStatus(full, pick(99, 0))).toBe("full");
+      expect(toggleLeg(full, pick(99, 0))).toEqual(full);
+      expect(legStatus(full, pick(3, 1))).toBe("swaps");
+      expect(toggleLeg(full, pick(3, 1))[2]).toEqual(pick(3, 1));
+    });
+
+    it("reads the stake field as dollars and cents only", () => {
+      expect(stakeOf("100")).toBe(100);
+      expect(stakeOf(" 12.5 ")).toBe(12.5);
+      expect(stakeOf("")).toBeNull();
+      expect(stakeOf("1e3")).toBeNull();
+      expect(stakeOf("-5")).toBeNull();
+      expect(stakeOf("10.555")).toBeNull();
+    });
+
+    it("enables the form exactly when the server would take the draft", () => {
+      const legsFor = (count: number) => Array.from({ length: count }, (_, index) => leg(`0x${(index + 1).toString(16).padStart(64, "0")}`, String(index + 1)));
+      for (const count of [0, 1, 2, 5, 8, 9]) {
+        for (const stakeText of ["5", "9.99", "10", "100", "10000", "10000.01", "abc"]) {
+          const form = basketFormProblem({ legs: count, stakeText, baskets: 0 });
+          const server = validateBasket({ name: "Basket", stakeUsd: stakeOf(stakeText) ?? Number.NaN, legs: legsFor(count) });
+          expect({ count, stakeText, accepted: form === null }).toEqual({ count, stakeText, accepted: "basket" in server });
+        }
+      }
+    });
+
+    it("says so when the account already keeps the most baskets", () => {
+      expect(basketFormProblem({ legs: 3, stakeText: "100", baskets: BASKET_LIMITS.maxBaskets })).toEqual({ kind: "full" });
+      expect(basketFormProblem({ legs: 1, stakeText: "100", baskets: 0 })).toEqual({ kind: "legs", have: 1 });
+      expect(basketFormProblem({ legs: 3, stakeText: "5", baskets: 0 })).toEqual({ kind: "stake" });
+    });
   });
 
   it("splits a stake to the cent", () => {

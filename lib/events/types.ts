@@ -1,28 +1,30 @@
-/* The events feed, as the page reads it. Pure. */
+/* The events feed, as the page reads it. Pure. Labels are English keys, translated where they render. */
+
+import { msg } from "@/lib/i18n/translate";
 
 export type EventCategory = "hack" | "collapse" | "upgrade" | "halving" | "etf" | "regulation" | "milestone" | "market";
 
 export type EventFilter = "all" | "hacks" | "collapses" | "upgrades" | "policy" | "market" | "saved";
 
 export const FILTERS: Array<{ id: EventFilter; label: string; categories: EventCategory[] | null }> = [
-  { id: "all", label: "All", categories: null },
-  { id: "hacks", label: "Hacks", categories: ["hack"] },
-  { id: "collapses", label: "Collapses", categories: ["collapse"] },
-  { id: "upgrades", label: "Upgrades & halvings", categories: ["upgrade", "halving"] },
-  { id: "policy", label: "ETFs & regulation", categories: ["etf", "regulation"] },
-  { id: "market", label: "Markets & milestones", categories: ["market", "milestone"] },
-  { id: "saved", label: "Saved", categories: null },
+  { id: "all", label: msg("All"), categories: null },
+  { id: "hacks", label: msg("Hacks"), categories: ["hack"] },
+  { id: "collapses", label: msg("Collapses"), categories: ["collapse"] },
+  { id: "upgrades", label: msg("Upgrades & halvings"), categories: ["upgrade", "halving"] },
+  { id: "policy", label: msg("ETFs & regulation"), categories: ["etf", "regulation"] },
+  { id: "market", label: msg("Markets & milestones"), categories: ["market", "milestone"] },
+  { id: "saved", label: msg("Saved"), categories: null },
 ];
 
 export const CATEGORY_LABEL: Record<EventCategory, string> = {
-  hack: "Hack",
-  collapse: "Collapse",
-  upgrade: "Upgrade",
-  halving: "Halving",
-  etf: "ETF",
-  regulation: "Regulation",
-  milestone: "Milestone",
-  market: "Market move",
+  hack: msg("Hack"),
+  collapse: msg("Collapse"),
+  upgrade: msg("Upgrade"),
+  halving: msg("Halving"),
+  etf: msg("ETF"),
+  regulation: msg("Regulation"),
+  milestone: msg("Milestone"),
+  market: msg("Market move"),
 };
 
 export interface EventItem {

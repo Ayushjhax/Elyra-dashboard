@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function EventsPage() {
   return (
-    <RouteDrawer label={msg("Events")} icon={<Newspaper size={28} strokeWidth={1.5} />} title={msg("Events")} subtitle={msg("Crypto's history, and what just happened")}>
+    <RouteDrawer label={msg("Events")} icon={<Newspaper size={28} strokeWidth={1.5} />} title={msg("Events")} subtitle={msg("Crypto's history, and what just happened")} tone="graphite">
       <EventsFeed />
     </RouteDrawer>
   );

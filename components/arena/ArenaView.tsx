@@ -88,11 +88,12 @@ export function ArenaView({ initialTab, trade, league }: { initialTab: string | 
 
   return (
     <div className="@container">
-      <Tabs value={tab} onValueChange={(value) => setTab(value as ArenaTab)} className="gap-3">
-        {/* Three to a row in a narrow column, one row once there is room. */}
-        <TabsList aria-label={t("Arena")} className="grid grid-cols-3 @[30rem]:flex">
+      <Tabs value={tab} onValueChange={(value) => setTab(value as ArenaTab)} className="gap-4">
+        {/* Two rows of three: Today / Puzzle / League, then Calls / Trades / Ladder.
+            Radix moves along them with the arrow keys, in that order. */}
+        <TabsList aria-label={t("Arena")} className="grid grid-cols-3 gap-x-2 gap-y-1 border-b border-border-subtle pb-2">
           {TABS.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value} className="justify-center @[30rem]:justify-start">
+            <TabsTrigger key={value} value={value} className="type-body h-10 justify-center">
               {t(label)}
               {value === "league" && data.leagues.some((entry) => entry.onClock?.me) && <span className="sr-only"> — {t("your pick")}</span>}
               {value === "league" && data.leagues.some((entry) => entry.onClock?.me) && <span aria-hidden className="ml-1.5 size-1.5 rounded-pill bg-accent" />}

@@ -47,3 +47,21 @@ export async function claimAgentRun(userId: string): Promise<void> {
     throw new UsageLimitError(claimed.runs, limit);
   }
 }
+
+/**
+ * Today's runs against the cap, for a surface that says what is left before
+ * a person spends one. Read only — it never claims — so the number shown can
+ * be one behind a run in flight; `claimAgentRun` stays the gate.
+ */
+export async function agentRunsToday(userId: string): Promise<{ used: number; limit: number }> {
+  const limit = maxRunsPerDay();
+  const day = new Date().toISOString().slice(0, 10);
+  const { data, error } = await serviceClient()
+    .from("usage_counters")
+    .select("runs")
+    .eq("user_id", userId)
+    .eq("day", day)
+    .maybeSingle();
+  if (error) throw error;
+  return { used: Math.min(limit, Number(data?.runs ?? 0)), limit };
+}

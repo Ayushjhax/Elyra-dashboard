@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function DeskPage() {
   return (
-    <RouteDrawer label={msg("Desk")} icon={<Users size={28} strokeWidth={1.5} />} title={msg("Desk")} subtitle={msg("Many models, one committee")}>
+    <RouteDrawer label={msg("Desk")} icon={<Users size={28} strokeWidth={1.5} />} title={msg("Desk")} subtitle={msg("Many models, one committee")} tone="graphite">
       <DeskView />
     </RouteDrawer>
   );

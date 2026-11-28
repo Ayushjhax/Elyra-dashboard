@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { UsageLimitError } from "@/lib/agent/quota";
+import { agentRunsToday, UsageLimitError } from "@/lib/agent/quota";
 import { rateLimited } from "@/lib/personalized/session";
 import { ScoutError } from "@/lib/scout/errors";
 import { readHistory, readSource } from "@/lib/scout/read";
@@ -8,7 +8,8 @@ import { jsonBody, NO_STORE, scoutUser } from "@/lib/scout/session";
 /* ---------------------------------------------------------------------------
    Scout's reads (lib/scout/read.ts).
 
-     GET   the person's last reads, as they were when read
+     GET   the person's last reads, as they were when read, and how many
+           of today's AI runs are left (null when the counter cannot be read)
      POST  { url } or { text } — read a YouTube video, a post on X, an
            article or pasted text: graded claims, and what smart money did
            in the coins they name. One model run against the daily cap,
@@ -25,7 +26,11 @@ const PER_MINUTE = 5;
 export async function GET(request: Request): Promise<Response> {
   const user = await scoutUser(request);
   if ("response" in user) return user.response;
-  return NextResponse.json(await readHistory(user.userId), { headers: NO_STORE });
+  const [history, runs] = await Promise.all([readHistory(user.userId), agentRunsToday(user.userId).catch(() => null)]);
+  return NextResponse.json(
+    { ...history, runs: runs === null ? null : { left: Math.max(0, runs.limit - runs.used), limit: runs.limit } },
+    { headers: NO_STORE },
+  );
 }
 
 export async function POST(request: Request): Promise<Response> {

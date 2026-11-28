@@ -1,7 +1,8 @@
 "use client";
 
 import { untilText } from "@/components/arena/LeagueTab";
-import { Card, pctTone, rating } from "@/components/arena/parts";
+import { Row, TabTitle, pctTone, rating } from "@/components/arena/parts";
+import { InfoTip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { pctText } from "@/lib/arena/league";
 import { LABEL_TEXT } from "@/lib/arena/review";
@@ -23,16 +24,6 @@ import { cn } from "@/lib/utils";
 --------------------------------------------------------------------------- */
 
 export type ArenaTab = "today" | "puzzle" | "league" | "calls" | "trades" | "ladder";
-
-function Tile({ eyebrow, children, action }: { eyebrow: string; children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded-card border border-border-subtle bg-surface-base p-3">
-      <span className="type-eyebrow text-text-muted">{eyebrow}</span>
-      {children}
-      {action !== undefined && <div className="pt-0.5">{action}</div>}
-    </div>
-  );
-}
 
 /* "2nd of 6". English needs the ordinal's suffix, so each suffix is its own
    key; Chinese writes every one of them the same way. */
@@ -108,75 +99,86 @@ export function TodayTab({ data, onGo }: { data: ArenaResponse; onGo: (tab: Aren
   const open = data.myCalls.filter((call) => call.status === "open").sort((a, b) => a.resolvesAt.localeCompare(b.resolvesAt));
   const trades = (automation.data?.trades ?? []).filter((trade) => trade.status === "open" || trade.status === "opening");
   const lastReview = data.reviews[0] ?? null;
+  const unplayed = puzzle !== null && puzzle.answer === null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <Card title={t("Today")} right={<span className="type-label text-text-muted">{t("Points and paper only")}</span>}>
-        <p className="type-body-sm text-text-secondary">
-          {t("Play the day's chart, run your league, make a call, take a paper trade. Every score here is judgment — never how much or how often you trade.")}
-        </p>
+    <div className="flex flex-col gap-4">
+      <TabTitle
+        title={t("Today")}
+        right={
+          <span className="type-label inline-flex shrink-0 items-center gap-1.5 text-text-secondary">
+            {t("Points and paper only")}
+            <InfoTip text={t("Play the day's chart, run your league, make a call, take a paper trade. Every score here is judgment — never how much or how often you trade.")} />
+          </span>
+        }
+      />
 
-        <Tile
-          eyebrow={puzzle === null ? t("Puzzle") : t("Puzzle #{number}", { number: puzzle.number })}
-          action={
-            <Button size="xs" variant={puzzle !== null && puzzle.answer === null ? "accent" : "quiet"} onClick={() => onGo("puzzle")}>
-              {puzzle !== null && puzzle.answer === null ? t("Play today's chart") : t("See the puzzle")}
-            </Button>
-          }
-        >
-          {puzzle === null ? (
-            <p className="type-body-sm text-text-secondary">{data.puzzleError ?? t("Today's chart is being prepared.")}</p>
-          ) : puzzle.answer === null ? (
-            <p className="type-body-sm text-text-secondary">
-              {t("Not played yet. Rating {rating}", { rating: rating(puzzle.rating) })}
-              {puzzle.streak > 0 && <> · {t("a {count}-day streak to keep", { count: puzzle.streak })}</>}
-            </p>
-          ) : (
-            <p className="type-body-sm text-text-primary">
-              <span className={puzzle.answer.correct ? "text-positive" : "text-negative"}>{puzzle.answer.correct ? t("Correct") : t("Wrong")}</span> ·{" "}
-              {t("rating {rating}", { rating: rating(puzzle.answer.ratingAfter) })} ·{" "}
+      {/* The day's puzzle, first and largest. */}
+      <section aria-label={t("Today's puzzle")} className="flex min-w-0 flex-col gap-2 rounded-panel border border-border-subtle bg-surface-raised p-4">
+        <span className="type-eyebrow text-text-muted">{puzzle === null ? t("Puzzle") : t("Puzzle #{number}", { number: puzzle.number })}</span>
+        {puzzle === null ? (
+          <p className="type-body text-text-secondary">{data.puzzleError ?? t("Today's chart is being prepared.")}</p>
+        ) : puzzle.answer === null ? (
+          <p className="type-h2 text-text-primary">
+            {t("Not played · Rating {rating}", { rating: rating(puzzle.rating) })}
+            {puzzle.streak > 0 && <span className="type-body-sm block font-normal text-text-secondary">{t("a {count}-day streak to keep", { count: puzzle.streak })}</span>}
+          </p>
+        ) : (
+          <p className="type-h2 text-text-primary">
+            <span className={puzzle.answer.correct ? "text-positive" : "text-negative"}>{puzzle.answer.correct ? t("Correct") : t("Wrong")}</span> ·{" "}
+            {t("Rating {rating}", { rating: rating(puzzle.answer.ratingAfter) })}
+            <span className="type-body-sm block font-normal text-text-secondary">
               {puzzle.streak === 1 ? t("1 day in a row") : t("{count} days in a row", { count: puzzle.streak })}
-            </p>
-          )}
-        </Tile>
+            </span>
+          </p>
+        )}
+        {puzzle !== null && (
+          <div className="pt-1">
+            <Button variant={unplayed ? "accent" : "quiet"} onClick={() => onGo("puzzle")}>
+              {unplayed ? t("Play today's chart") : t("Review today's chart")}
+            </Button>
+          </div>
+        )}
+      </section>
 
+      <div className="@container flex flex-col border-t border-border-subtle">
         {data.leagues.length === 0 ? (
-          <Tile
+          <Row
             eyebrow={t("League")}
             action={
-              <Button size="xs" variant="quiet" onClick={() => onGo("league")}>
+              <Button size="sm" variant="quiet" onClick={() => onGo("league")}>
                 {t("Start or join a league")}
               </Button>
             }
           >
             <p className="type-body-sm text-text-secondary">{t("Draft markets with friends, then go head-to-head every round.")}</p>
-          </Tile>
+          </Row>
         ) : (
           data.leagues.slice(0, 3).map((league) => (
-            <Tile
+            <Row
               key={league.id}
-              eyebrow={league.name}
+              eyebrow={`${t("League")} · ${league.name}`}
               action={
-                <Button size="xs" variant={league.onClock?.me ? "accent" : "quiet"} onClick={() => onGo("league", league.id)}>
+                <Button size="sm" variant={league.onClock?.me ? "accent" : "quiet"} onClick={() => onGo("league", league.id)}>
                   {league.onClock?.me ? t("Make your pick") : league.status === "drafting" ? t("Watch the draft") : t("Open the league")}
                 </Button>
               }
             >
               <LeagueLine league={league} now={now} />
-            </Tile>
+            </Row>
           ))
         )}
 
-        <Tile
+        <Row
           eyebrow={t("Calls")}
           action={
-            <Button size="xs" variant="quiet" onClick={() => onGo("calls")}>
+            <Button size="sm" variant="quiet" onClick={() => onGo("calls")}>
               {open.length === 0 ? t("Make a call") : t("See your calls")}
             </Button>
           }
         >
           {open.length === 0 ? (
-            <p className="type-body-sm text-text-secondary">{t("No open calls. Say what a market does, and how sure you are.")}</p>
+            <p className="type-body-sm text-text-secondary">{t("No open calls.")}</p>
           ) : (
             <p className="type-body-sm text-text-secondary">
               {t("{count} open · next:", { count: open.length })} <span className="text-text-primary">{open[0].statement}</span>
@@ -189,29 +191,25 @@ export function TodayTab({ data, onGo }: { data: ArenaResponse; onGo: (tab: Aren
                 : t("Brier {brier} over {settled} calls", { brier: data.calibration.brier.toFixed(3), settled: data.calibration.settled })}
             </p>
           )}
-        </Tile>
+        </Row>
 
-        <Tile
+        <Row
           eyebrow={t("Trades")}
           action={
-            <Button size="xs" variant="quiet" onClick={() => onGo("trades")}>
-              {trades.length === 0 ? t("Take a paper trade") : t("See your trades")}
+            <Button size="sm" variant="quiet" onClick={() => onGo("trades")}>
+              {t("View trades")}
             </Button>
           }
         >
-          <p className="type-body-sm text-text-secondary">
-            {trades.length === 0 ? t("Nothing open.") : t("{count} open.", { count: trades.length })}
-            {lastReview !== null && (
-              <>
-                {" "}
-                {t("Last review:")} <span className="text-text-primary">{t(LABEL_TEXT[lastReview.label])}</span>, {lastReview.facts.coin}{" "}
-                {lastReview.facts.side === "long" ? t("long") : t("short")}
-                {now !== null && <>, {formatRelativeTime(lastReview.createdAt, now, t.locale)}</>}.
-              </>
-            )}
-          </p>
-        </Tile>
-      </Card>
+          <p className="type-body-sm text-text-secondary">{trades.length === 0 ? t("No open trades.") : trades.length === 1 ? t("1 open trade.") : t("{count} open trades.", { count: trades.length })}</p>
+          {lastReview !== null && (
+            <p className="type-label text-text-muted">
+              {t("Last review:")} <span className="text-text-primary">{t(LABEL_TEXT[lastReview.label])}</span>, {lastReview.facts.coin} {lastReview.facts.side === "long" ? t("long") : t("short")}
+              {now !== null && <>, {formatRelativeTime(lastReview.createdAt, now, t.locale)}</>}.
+            </p>
+          )}
+        </Row>
+      </div>
     </div>
   );
 }

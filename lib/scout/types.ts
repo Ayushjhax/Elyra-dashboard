@@ -70,6 +70,8 @@ export interface ReadView {
 
 export interface ReadsResponse {
   reads: ReadView[];
+  /** Today's AI runs left and the daily cap, shared with the agent; null when the counter could not be read. */
+  runs?: { left: number; limit: number } | null;
   error: string | null;
 }
 

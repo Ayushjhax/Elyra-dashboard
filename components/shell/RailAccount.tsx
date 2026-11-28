@@ -71,7 +71,7 @@ function AccountPanel({
 
   const identity = walletIdentity(wallet);
   const status = walletStatus(wallet);
-  const method = signInLabel(auth.account?.loginMethod ?? null);
+  const method = signInLabel(auth.account?.loginMethod ?? null, t);
 
   const signOut = async () => {
     if (busy) return;

@@ -74,9 +74,26 @@ export function Notice({ children, tone = "muted" }: { children: ReactNode; tone
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<[T, string]>; onChange: (next: T) => void; label: string }) {
+/** A choice of a few, as one strip. `stretch` fills the row with equal parts — the form's choices; without it the strip hugs its labels. */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  stretch = false,
+}: {
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (next: T) => void;
+  label: string;
+  stretch?: boolean;
+}) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex gap-1 rounded-control border border-border-subtle bg-surface-base p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn("gap-1 rounded-control border border-border-subtle bg-surface-base p-1", stretch ? "grid auto-cols-fr grid-flow-col" : "inline-flex")}
+    >
       {options.map(([id, text]) => (
         <button
           key={id}
@@ -84,7 +101,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={value === id}
           onClick={() => onChange(id)}
-          className={cn("type-label h-8 rounded-chip px-2.5 transition-colors", value === id ? "bg-surface-raised text-text-primary" : "text-text-muted hover:text-text-primary")}
+          className={cn(
+            "type-label min-h-8 rounded-chip px-2.5 py-1 leading-tight transition-colors duration-[var(--dur-fast)] ease-brand",
+            stretch && "text-balance text-center",
+            value === id ? "bg-surface-active font-semibold text-text-primary" : "text-text-muted hover:bg-surface-hover hover:text-text-primary",
+          )}
         >
           {text}
         </button>

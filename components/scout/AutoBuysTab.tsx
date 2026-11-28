@@ -143,7 +143,12 @@ function RuleForm({ feed, coins, live }: { feed: ScoutFeed<AutoBuysResponse>; co
   };
 
   return (
+    /* noValidate: the browser's own check would refuse values the server
+       accepts — a step of 0.5 from a minimum of 0.3 makes 6 a "mismatch" —
+       and block the submit without a word. The bounds are ruleFormProblem's,
+       shown beside the button. */
     <form
+      noValidate
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();

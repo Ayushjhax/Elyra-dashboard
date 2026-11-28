@@ -79,7 +79,7 @@ function Builder({ feed, baskets, onScan, onMade }: { feed: ScoutFeed<BasketsRes
         ))}
       </ul>
       <div>
-        <Button size="sm" variant="ghost" onClick={onScan}>
+        <Button size="sm" variant="ghost" onClick={onScan} className="-ml-2.5">
           {t("Add outcomes in Poly scan")}
         </Button>
       </div>
@@ -177,6 +177,7 @@ function BasketCard({ basket, feed, now }: { basket: BasketView; feed: ScoutFeed
         <Button
           size="sm"
           variant="ghost"
+          className="-ml-2.5"
           disabled={busy}
           onClick={() => {
             setBusy(true);

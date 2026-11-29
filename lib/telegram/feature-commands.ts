@@ -1,6 +1,7 @@
 import "server-only";
 
 import { UsageLimitError } from "@/lib/agent/quota";
+import { getMarketReport, listMarketReports } from "@/lib/analysis/reports";
 import { executeTool, type ToolContext } from "@/lib/agent/tools/registry";
 import { utcDate } from "@/lib/arena/puzzle";
 import { arenaState } from "@/lib/arena/server";
@@ -13,8 +14,13 @@ import { equitiesCatalogue } from "@/lib/equities/server";
 import { eventsFeed } from "@/lib/events/server";
 import { FILTERS, type EventFilter } from "@/lib/events/types";
 import { fundsState } from "@/lib/funds/console";
+import { heldUnits } from "@/lib/invest/plan";
+import { PositionsUnavailableError, pricedCatalog, readPositions } from "@/lib/invest/server";
+import { walletUnits } from "@/lib/invest/wallet";
 import { marketsOverview } from "@/lib/markets/server";
 import { paperView } from "@/lib/paper/store";
+import { rateLimited } from "@/lib/personalized/session";
+import { composePortfolio } from "@/lib/portfolio/compose";
 import { listBaskets } from "@/lib/poly/baskets";
 import { polyScan } from "@/lib/poly/scan";
 import { POLY_CATEGORIES, type PolyCategory } from "@/lib/poly/types";
@@ -27,6 +33,10 @@ import { ScoutError } from "@/lib/scout/errors";
 import { readSource } from "@/lib/scout/read";
 import { announcementViews, smartMoneyBoard } from "@/lib/scout/smartMoney";
 import type { FlowWindow } from "@/lib/scout/types";
+import { generateStrategies, MAX_IDEA } from "@/lib/strategies/generate";
+import { LIBRARY, libraryStrategy } from "@/lib/strategies/library";
+import { cleanSymbol, listSaved, testDesign } from "@/lib/strategies/server";
+import { DESIGN_TIMEFRAMES, type DesignTimeframe } from "@/lib/strategies/spec";
 import {
   renderAgents,
   renderArena,
@@ -60,6 +70,8 @@ import {
   renderWorld,
   type View,
 } from "@/lib/telegram/feature-views";
+import { findPortfolio, renderInvestList, renderInvestPortfolio, type InvestInput } from "@/lib/telegram/invest-views";
+import { renderLab, renderRecord, renderReport, renderReportList, renderStrategies, renderStrategyTest, renderWhatIf } from "@/lib/telegram/strategy-views";
 
 /* ---------------------------------------------------------------------------
    The website's features, in Telegram.
@@ -100,6 +112,54 @@ const toolResult = async (name: string, args: Record<string, unknown>, context: 
 };
 
 const failed = (title: string, result: Record<string, unknown>): View => ({ html: `<b>${title}</b>\n\n${esc(String(result.error ?? "Could not be read just now."))}` });
+
+/** "2y", "180d", "1y" → the backtest lengths the Strategies page offers; 1 year otherwise. */
+const PERIODS: Readonly<Record<string, number>> = { "90d": 90, "3m": 90, "180d": 180, "6m": 180, "1y": 365, "365d": 365, "2y": 730, "730d": 730, "4y": 1460, "1460d": 1460 };
+
+/** The AI lab's per-minute cap — the same key and number as its website route. */
+const LAB_PER_MINUTE = 3;
+
+/** `paper` or `live` anywhere in the words, and the words without it. */
+function modeWord(words: string[]): { mode: "paper" | "live" | null; rest: string[] } {
+  const index = words.findIndex((word) => /^(paper|live)$/i.test(word));
+  if (index === -1) return { mode: null, rest: words };
+  return { mode: words[index].toLowerCase() as "paper" | "live", rest: words.filter((_, at) => at !== index) };
+}
+
+/** `/whatif <name> sl 5 tp none` → the tool's arguments; the exits as the person typed them, checked by the tool. */
+export function parseWhatIf(argument: string): { name: string | null; stopLoss?: string; takeProfit?: string; mode: "paper" | "live" | null } {
+  const { mode, rest } = modeWord(argument.trim().split(/\s+/).filter((word) => word !== ""));
+  const name: string[] = [];
+  let stopLoss: string | undefined;
+  let takeProfit: string | undefined;
+  for (let index = 0; index < rest.length; index += 1) {
+    const word = rest[index].toLowerCase();
+    const value = rest[index + 1];
+    if (/^(sl|stop|stoploss|stop-loss)$/.test(word) && value !== undefined) {
+      stopLoss = value.replace(/%$/, "");
+      index += 1;
+    } else if (/^(tp|target|takeprofit|take-profit)$/.test(word) && value !== undefined) {
+      takeProfit = value.replace(/%$/, "");
+      index += 1;
+    } else if (/^(nostop|no-stop)$/.test(word)) {
+      stopLoss = "none";
+    } else if (/^(notp|no-tp|no-target)$/.test(word)) {
+      takeProfit = "none";
+    } else {
+      name.push(rest[index]);
+    }
+  }
+  return { name: name.length === 0 ? null : name.join(" "), stopLoss, takeProfit, mode };
+}
+
+/** `/strategies lab SOL 4h buy pullbacks` → the lab's request, or null when it names no market or no idea. */
+export function parseLab(words: readonly string[]): { symbol: string; timeframe: DesignTimeframe; idea: string } | null {
+  const symbol = cleanSymbol(words[0]);
+  if (symbol === null) return null;
+  const timeframe = (DESIGN_TIMEFRAMES as readonly string[]).includes(words[1]?.toLowerCase() ?? "") ? (words[1].toLowerCase() as DesignTimeframe) : null;
+  const idea = words.slice(timeframe === null ? 1 : 2).join(" ").trim();
+  return idea === "" ? null : { symbol, timeframe: timeframe ?? "4h", idea };
+}
 
 /** A feature command's reply, or null when the command is not one of these. */
 export async function featureCommand(command: string, argument: string, input: FeatureInput): Promise<View | null> {
@@ -243,6 +303,91 @@ export async function featureCommand(command: string, argument: string, input: F
 
     case "agents":
       return renderAgents(await railsState(input.userId), app, now);
+
+    case "invest": {
+      const direct = input.chatId === input.telegramUserId;
+      const catalog = await pricedCatalog();
+      const investInput: InvestInput = { portfolios: catalog.portfolios, held: null, heldNote: direct ? null : "What you hold in each shows in a private chat with the bot.", pricing: catalog.warning };
+      const chosen = arg === "" ? null : findPortfolio(catalog.portfolios, arg);
+      if (arg !== "" && chosen === null) {
+        return { html: `No portfolio called “${esc(arg)}”. Send <code>/invest</code> for the list — each has its name to send, like <code>/invest ${esc(catalog.portfolios[0]?.id ?? "ai-leaders")}</code>.` };
+      }
+      if (direct) {
+        try {
+          /* The page's own two reads: proven fills, held to the wallet's real balance. */
+          const [positions, snapshot] = await Promise.all([
+            readPositions(input.userId),
+            composePortfolio({ userId: input.userId, solanaAddress: input.context.solanaAddress ?? null, sessionWallet: input.context.sessionWallet }).catch(() => null),
+          ]);
+          investInput.held = heldUnits(positions, walletUnits(snapshot, catalog.portfolios));
+        } catch (error) {
+          investInput.heldNote = error instanceof PositionsUnavailableError ? error.message : "Your portfolio positions could not be read.";
+        }
+      }
+      return chosen === null ? renderInvestList(investInput, app) : renderInvestPortfolio(chosen, investInput, app);
+    }
+
+    case "strategies": {
+      const direct = input.chatId === input.telegramUserId;
+      const words = arg.split(/\s+/).filter((word) => word !== "");
+      if (words.length === 0) return renderStrategies(LIBRARY, direct ? await listSaved(input.userId) : null, app);
+
+      if (/^(lab|ai)$/i.test(words[0])) {
+        if (!direct) return { html: PRIVATE_ONLY.replace("it reads your own account", "it uses one of your daily AI runs") };
+        const ask = parseLab(words.slice(1));
+        if (ask === null) return { html: "Name a market, then the idea — for example <code>/strategies lab SOL 4h buy pullbacks in an uptrend</code>. The timeframe (15m, 1h, 4h or 1d) is optional." };
+        if (ask.idea.length > MAX_IDEA) return { html: `Describe the idea in at most ${MAX_IDEA} characters.` };
+        if (rateLimited(`strategy-ai:${input.userId}`, LAB_PER_MINUTE)) return { html: "One moment — the last proposals are still fresh. Try again shortly." };
+        await sendMessage(input.chatId, "The AI lab is proposing strategies; code checks each and backtests what passes. This takes up to a minute.").catch(() => undefined);
+        try {
+          return renderLab(await generateStrategies({ userId: input.userId, idea: ask.idea, symbol: ask.symbol, timeframe: ask.timeframe, days: 365 }), ask.idea, app);
+        } catch (error) {
+          if (error instanceof UsageLimitError) return { html: `<b>AI lab</b>\n\n${esc(error.message)}` };
+          console.error("[telegram/strategies lab]", error);
+          return { html: "<b>AI lab</b>\n\nElyra's AI could not propose strategies just now." };
+        }
+      }
+
+      const entry = libraryStrategy(words[0].toLowerCase());
+      if (entry === null) return { html: `No library strategy called “${esc(words[0])}”. Send <code>/strategies</code> for the list.` };
+      const symbol = cleanSymbol(words[1] ?? "BTC");
+      if (symbol === null) return { html: "Name a market after the strategy — for example <code>/strategies golden-cross SOL</code>." };
+      const days = PERIODS[(words[2] ?? "").toLowerCase()] ?? 365;
+      return renderStrategyTest(entry, await testDesign(entry.design, { symbol, days, now }), app);
+    }
+
+    case "record": {
+      const { mode, rest } = modeWord(arg.split(/\s+/).filter((word) => word !== ""));
+      const result = await toolResult("trading_record", { name: rest.length === 0 ? undefined : rest.join(" "), mode: mode ?? undefined }, input.context);
+      return typeof result.error === "string" ? failed("Trading record", result) : renderRecord(result, app);
+    }
+
+    case "whatif": {
+      const ask = parseWhatIf(arg);
+      if (ask.stopLoss === undefined && ask.takeProfit === undefined) {
+        return {
+          html:
+            "<b>What if</b> — replay your closed trades with different exits.\n\n" +
+            "<code>/whatif &lt;name&gt; sl none</code> — without the stop-loss\n" +
+            "<code>/whatif &lt;name&gt; sl 5 tp 10</code> — a 5% stop and a 10% take-profit\n" +
+            "<code>/whatif all tp none paper</code> — let paper winners run\n\n" +
+            "The name is a rule, a strategy, an AI fund, “market orders” or “all” — <code>/record</code> lists yours.",
+        };
+      }
+      await sendMessage(input.chatId, "Replaying your trades on Hyperliquid's candles…").catch(() => undefined);
+      const result = await toolResult("trading_what_if", { name: ask.name ?? undefined, stopLoss: ask.stopLoss, takeProfit: ask.takeProfit, mode: ask.mode ?? undefined }, input.context);
+      return typeof result.error === "string" ? failed("What if", result) : renderWhatIf(result, app);
+    }
+
+    case "deepresearch": {
+      const reports = await listMarketReports(input.userId, 10);
+      const pick = /^\d{1,2}$/.test(arg) ? Number(arg) : null;
+      if (pick === null || reports === null) return renderReportList(reports, now, app);
+      const line = reports[pick - 1];
+      if (line === undefined) return { html: `There is no report ${pick}. Send <code>/deepresearch</code> for the list.` };
+      const report = await getMarketReport(input.userId, line.id);
+      return report === null ? { html: "That report could not be read just now." } : renderReport(report, now, app);
+    }
 
     default:
       return null;

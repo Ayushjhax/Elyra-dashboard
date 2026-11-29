@@ -220,14 +220,25 @@ export function renderAgents(response: RailsResponse, appUrl: string, now: numbe
 
 const ISSUER_WORD = { sunrise: "Backpack (Sunrise)", backed: "xStocks", ondo: "Ondo", robinhood: "Robinhood" } as const;
 
+/** The shares a typed word means: the share's ticker, one of its tokens' symbols (TSLAx, TSLAon), or a word of the company's name. */
+export function stockGroupsFor(groups: EquitiesCatalogue["groups"], typed: string): EquitiesCatalogue["groups"] {
+  const upper = typed.trim().toUpperCase();
+  const byTicker = groups.filter((group) => group.ticker === upper || group.tokens.some((token) => token.symbol.toUpperCase() === upper));
+  if (byTicker.length > 0 || upper.length < 3) return byTicker;
+  const lower = typed.trim().toLowerCase();
+  return groups.filter((group) => group.name.toLowerCase().split(/[^a-z0-9]+/).some((word) => word.startsWith(lower)));
+}
+
 export function renderStocks(catalogue: EquitiesCatalogue, ticker: string | null, appUrl: string, limit = 10): View {
-  const groups = ticker === null ? catalogue.groups.slice(0, limit) : catalogue.groups.filter((group) => group.ticker === ticker.toUpperCase());
+  const found = ticker === null ? catalogue.groups : stockGroupsFor(catalogue.groups, ticker);
+  const groups = found.slice(0, limit);
   if (groups.length === 0) return { html: `<b>Tokenized stocks</b>\n\n${ticker === null ? "None could be read just now." : `No token for ${esc(ticker.toUpperCase())}.`}` };
   const rows = groups.map((group) => {
     const tokens = group.tokens.map(
       (token) =>
         `  ${esc(token.symbol)} (${ISSUER_WORD[token.issuer]}${token.chain === "robinhood" ? ", Robinhood Chain, read-only" : ""}) ${token.priceUsd === null ? "—" : formatPriceUsd(token.priceUsd)}` +
-        (token.premiumPct === null ? "" : ` · ${signedPct(token.premiumPct)} vs the share`),
+        (token.premiumPct === null ? "" : ` · ${signedPct(token.premiumPct)} vs the share`) +
+        (token.swap === null ? "" : " · in the swap"),
     );
     return `<b>${esc(group.ticker)}</b> ${esc(group.name)} · share ${group.shareUsd === null ? "—" : formatPriceUsd(group.shareUsd)}${group.session === null || group.session === "regular" ? "" : ` (${esc(group.session)})`}\n${tokens.join("\n")}`;
   });
@@ -235,9 +246,12 @@ export function renderStocks(catalogue: EquitiesCatalogue, ticker: string | null
     html: [
       "<b>Tokenized stocks</b>",
       rows.join("\n\n"),
+      found.length > groups.length ? `<i>${found.length - groups.length} more share${found.length - groups.length === 1 ? "" : "s"} in Elyra — or send one: <code>/stocks NVDA</code>, <code>/stocks TSLAx</code>, <code>/stocks apple</code>.</i>` : null,
       ...catalogue.notes.map((note) => `<i>${esc(note)}</i>`),
-      "<i>A token is not the share, and redemption is not guaranteed. The premium compares one token with one share.</i>",
-    ].join("\n\n"),
+      "<i>A token is not the share, and redemption is not guaranteed. The premium compares one token with one share. A token marked “in the swap” is bought in Elyra's swap, signed in your wallet; Robinhood's are read-only.</i>",
+    ]
+      .filter((part): part is string => part !== null)
+      .join("\n\n"),
     buttons: openIn(appUrl, "/stocks"),
   };
 }

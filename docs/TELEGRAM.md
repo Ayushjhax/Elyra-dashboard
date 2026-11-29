@@ -253,10 +253,18 @@ list drift apart.
 | `/desk` · `/desk BTC 24h [note]` | yes — spends a session | the Desk; convening runs it and posts the vote |
 | `/paper` · `/automation` · `/funds` · `/copy` | yes | the trading accounts |
 | `/baskets` · `/autobuys` · `/arena` · `/referrals` · `/agents` | yes | the rest of the account |
+| `/invest [portfolio]` | no — what you hold shows only in a private chat | Intelligent Portfolios: the priced catalog, and your proven fills held to the wallet (`heldUnits`, `driftOf`) |
+| `/strategies [id SYMBOL period]` | no — your saved designs only in a private chat | the strategy library; a library design backtested by `testDesign` |
+| `/strategies lab SYMBOL [tf] <idea>` | yes — spends a daily AI run | the AI lab (`generateStrategies`), every proposal validated and backtested by code |
+| `/record [name] [paper\|live]` · `/whatif <name> sl … tp …` | yes | the agent's `trading_record` and `trading_what_if` tools, assumptions included |
+| `/deepresearch [n]` | yes | your saved deep research (`market_reports`) |
 
 None of them trades. A position closes, a rule switches on, a fund moves
-capital and an agent's ask is approved on the website, where the person is
-verified; each reply that could lead there carries a button to it. Insider
+capital, an agent's ask is approved, a portfolio is bought or rebalanced and a
+strategy becomes a rule on the website, where the person is verified; each
+reply that could lead there carries a button to it. Tokenized stocks are read
+only here: the swap that buys a Sunrise or Backpack token asks its eligibility
+question in the website's dialog, which a chat cannot ask. Insider
 watch is deliberately absent — its notices are the website's only.
 
 ### Prediction markets

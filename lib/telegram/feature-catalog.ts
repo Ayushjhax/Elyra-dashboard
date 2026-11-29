@@ -32,6 +32,11 @@ export const FEATURE_COMMANDS = [
   ["arena", "Arena points, puzzle and calls"],
   ["referrals", "Your referral link and points"],
   ["agents", "Agent keys and what is waiting for you"],
+  ["invest", "Intelligent Portfolios — /invest ai-leaders"],
+  ["strategies", "Strategy library and backtests — /strategies golden-cross SOL"],
+  ["record", "Your trading record — /record <rule, strategy or fund>"],
+  ["whatif", "Replay your trades with other exits — /whatif <name> sl none"],
+  ["deepresearch", "Your saved deep research — /deepresearch 1"],
 ] as const;
 
 export type FeatureCommand = (typeof FEATURE_COMMANDS)[number][0];
@@ -49,6 +54,9 @@ export const PRIVATE_FEATURES: ReadonlySet<FeatureCommand> = new Set<FeatureComm
   "arena",
   "referrals",
   "agents",
+  "record",
+  "whatif",
+  "deepresearch",
 ]);
 
 const ALIASES: Readonly<Record<string, FeatureCommand>> = {
@@ -73,6 +81,12 @@ const ALIASES: Readonly<Record<string, FeatureCommand>> = {
   referral: "referrals",
   agent: "agents",
   rails: "agents",
+  portfolios: "invest",
+  strategy: "strategies",
+  performance: "record",
+  replay: "whatif",
+  reports: "deepresearch",
+  deep: "deepresearch",
 };
 
 /** The feature a typed command names, or null when it is not one of these. */

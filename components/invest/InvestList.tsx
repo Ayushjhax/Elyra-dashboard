@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { ChevronRight, Layers, ShieldCheck } from "lucide-react";
-import { CategoryEyebrow, Disclosure, RiskTag, handFocusTo, takeFocus, walletUnits } from "@/components/invest/parts";
+import { CategoryEyebrow, Disclosure, RiskTag, handFocusTo, takeFocus } from "@/components/invest/parts";
+import { walletUnits } from "@/lib/invest/wallet";
 import { Delta, Money, SkeletonRows } from "@/components/portfolio/primitives";
 import { DrawerCard, StatusDot, Tip } from "@/components/shell/RouteDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";

@@ -11,11 +11,11 @@ import {
   handFocusTo,
   segmentStyle,
   takeFocus,
-  walletUnits,
   walletUsdc,
   weightLabel,
 } from "@/components/invest/parts";
 import { TradeDialog } from "@/components/invest/TradeDialog";
+import { walletUnits } from "@/lib/invest/wallet";
 import { Delta, Money, Quantity, SkeletonRows } from "@/components/portfolio/primitives";
 import { useElyraAuth } from "@/components/providers/PrivyClientProvider";
 import { DrawerCard, InfoTip, StatusDot } from "@/components/shell/RouteDrawer";

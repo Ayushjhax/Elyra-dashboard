@@ -68,8 +68,10 @@ describe("the command menu", () => {
   });
 
   it("keeps a person's figures and AI runs out of groups, and the markets in them", () => {
-    for (const id of ["paper", "automation", "funds", "copy", "baskets", "autobuys", "desk", "scout", "arena", "referrals", "agents"] as const) expect(PRIVATE_FEATURES.has(id)).toBe(true);
+    for (const id of ["paper", "automation", "funds", "copy", "baskets", "autobuys", "desk", "scout", "arena", "referrals", "agents", "record", "whatif", "deepresearch"] as const) expect(PRIVATE_FEATURES.has(id)).toBe(true);
     for (const id of ["briefing", "events", "world", "stocks", "sentiment", "macro", "token", "smartmoney", "listings", "polyscan", "arb"] as const) expect(PRIVATE_FEATURES.has(id)).toBe(false);
+    /* Public catalogs with a private half, gated inside the command (invest-strategies.test.ts). */
+    for (const id of ["invest", "strategies"] as const) expect(PRIVATE_FEATURES.has(id)).toBe(false);
   });
 });
 

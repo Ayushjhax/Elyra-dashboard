@@ -20,6 +20,7 @@ import {
   storePreparedAction,
 } from "@/lib/actions/store";
 import { callbackDataFor, tokenFromCallback } from "@/lib/telegram/buttons";
+import { featureCommand } from "@/lib/telegram/feature-commands";
 import { answerFromTelegram } from "@/lib/telegram/personalized";
 import {
   alertView,
@@ -77,37 +78,37 @@ import {
 --------------------------------------------------------------------------- */
 
 const HELP = [
-  "<b>Elyra</b> — read-only market and portfolio analysis.",
+  "<b>Elyra</b> — your markets, research and accounts, in Telegram.",
   "",
-  "Ask anything in plain language, or use:",
+  "Ask anything in plain language, or use a command.",
   "",
-  "<b>/portfolio</b> — total capital across every venue",
-  "<b>/wallet</b> — your token holdings",
-  "<b>/positions</b> — exposure and concentration",
-  "<b>/defi</b> — lending, leverage and vault positions",
-  "<b>/markets</b> [symbol] — funding and mark price, or what markets are pricing",
-  "<b>/price</b> &lt;symbol&gt; — a quick price",
-  "<b>/swap</b> 1.5 SOL to USDC — a live quote, preview only",
-  "<b>/alert</b> SOL &gt; 120 — tell me when it crosses",
-  "<b>/alerts</b> — what Elyra sends you",
-  "<b>/watch</b> [add|remove] &lt;symbol&gt; — your watchlist, priced",
-  "<b>/research</b> — filings, recap, signals, yield, unlocks",
-  "<b>/report</b> NVDA — a sourced company report with PDF",
-  "<b>/recap</b> — what moved",
-  "<b>/signals</b> &lt;symbol&gt; — evidence-backed observations",
-  "<b>/yield</b> — Kamino vault rates",
-  "<b>/unlocks</b> — upcoming token unlocks",
-  "<b>/backtest</b> SOL rsi 12 1h 1y — historical strategy simulation",
-  "<b>/predictions</b> — prediction markets and your exposure",
-  "<b>/orders</b> — resting orders on Hyperliquid",
-  "<b>/activity</b> — recent fills, with realised PnL",
-  "<b>/ask</b> &lt;question&gt; — same as just typing",
-  "<b>/report</b> [symbol] — a short written report",
-  "<b>/settings</b> — open Elyra",
-  "<b>/unlink</b> — disconnect this chat",
-  "<b>/help</b> — this message",
+  "<b>Your capital</b>",
+  "/portfolio · /wallet · /positions · /defi · /orders · /activity",
+  "/paper — paper account · /automation — rules and positions",
+  "/funds — AI funds · /copy — copy trading · /baskets — Poly baskets",
+  "/predictions — prediction markets and your exposure",
   "",
-  "I read data and write analysis. I cannot place, change or cancel an order.",
+  "<b>Markets</b>",
+  "/price SOL · /markets [symbol] · /token SOL · /safety &lt;mint&gt;",
+  "/sentiment · /macro · /world · /stocks [TSLA] · /arb",
+  "/briefing — today's Daily Briefing · /events [hacks]",
+  "",
+  "<b>Scout and research</b>",
+  "/scout &lt;link&gt; — grade a video, post or article",
+  "/smartmoney [1h|6h|24h] · /listings · /polyscan [sports]",
+  "/research · /recap · /signals SOL · /yield · /unlocks",
+  "/report NVDA — sourced company report · /backtest SOL rsi 1h 1y",
+  "",
+  "<b>Committee and play</b>",
+  "/desk — the AI committee · /desk BTC 24h to convene",
+  "/arena — points, puzzle and calls",
+  "",
+  "<b>Alerts and account</b>",
+  "/alert SOL &gt; 120 · /alerts · /watch [add|remove] SOL",
+  "/autobuys · /agents · /referrals · /swap 1.5 SOL to USDC (preview)",
+  "/settings · /unlink · /help",
+  "",
+  "Your own figures answer only in a private chat. I read and analyse; I cannot place, change or cancel an order, move capital or approve an agent — those happen in Elyra, where you sign.",
 ].join("\n");
 
 function linkInstructions(): string {
@@ -706,6 +707,23 @@ export async function handleCommand(input: CommandInput): Promise<CommandReply |
     default:
       break;
   }
+
+  /* ---- The website's features ----
+
+     Briefing, Events, World markets, Stocks, Scout, Desk, Paper, Automation
+     and the rest, each from the same server function its page reads
+     (lib/telegram/feature-commands.ts). After the switch, so a command that
+     already meant something here keeps its meaning. */
+  const feature =
+    command === null
+      ? null
+      : await featureCommand(command, argument, {
+          userId: input.userId,
+          chatId: input.chatId,
+          telegramUserId: input.telegramUserId,
+          context: toolContext(input),
+        });
+  if (feature !== null) return { chunks: formatChunks(feature.html), buttons: feature.buttons };
 
   /* ---- Company research ----
 

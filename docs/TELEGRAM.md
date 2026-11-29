@@ -230,6 +230,35 @@ consent to be told things.
 | `/report [symbol]` | yes | the tool-loop agent |
 | anything in plain language | yes | the Personalized runtime |
 
+### The website's features
+
+Each of these calls the same server function the website's page reads
+(`lib/telegram/feature-commands.ts`) and renders what it returns
+(`feature-views.ts`, `account-views.ts`), so the chat and the page cannot
+disagree. The list itself is `lib/telegram/feature-catalog.ts`;
+`lib/telegram/features.test.ts` fails when the `/` menu, `/help` and that
+list drift apart.
+
+| Command | Private chat only | What it reads |
+| --- | --- | --- |
+| `/briefing [YYYY-MM-DD]` | no | the Daily Briefing — the page's own Copy text |
+| `/events [hacks…]` | no | the events feed |
+| `/world` | no | world markets: which exchanges are open |
+| `/stocks [TICKER]` | no | tokenized stocks against the share |
+| `/sentiment` · `/macro` · `/arb` | no | Research's sentiment, the macro snapshot, arbitrage |
+| `/token SOL` · `/safety <mint>` | no | the agent's `token_overview` and `token_safety` tools |
+| `/smartmoney [1h\|6h\|24h]` · `/listings` | no | Scout's smart money and official listings |
+| `/polyscan [category]` | no | Polymarket smart money |
+| `/scout <link>` | yes — spends a daily AI run | a Scout read, claims graded |
+| `/desk` · `/desk BTC 24h [note]` | yes — spends a session | the Desk; convening runs it and posts the vote |
+| `/paper` · `/automation` · `/funds` · `/copy` | yes | the trading accounts |
+| `/baskets` · `/autobuys` · `/arena` · `/referrals` · `/agents` | yes | the rest of the account |
+
+None of them trades. A position closes, a rule switches on, a fund moves
+capital and an agent's ask is approved on the website, where the person is
+verified; each reply that could lead there carries a button to it. Insider
+watch is deliberately absent — its notices are the website's only.
+
 ### Prediction markets
 
 `/predictions` opens a card with inline navigation — positions, discovery by
@@ -301,7 +330,16 @@ facts, and rendering them identically teaches users to ignore both.
 
 ## When something is wrong
 
-**The bot has gone silent.** `--info`. If `last_error_message` names a 401,
+**The bot has gone silent.** First suspect `npm run telegram:dev`. There is
+one bot and production answers it, so that script points everyone's messages
+at a tunnel on the machine running it. It used to leave the webhook there when
+it stopped, which is how the live bot went quiet for days on 2026-11-29: every
+update got a 530 from a tunnel that no longer existed. It now puts the webhook
+back on `TELEGRAM_PRODUCTION_URL` (default `https://api.getelyra.xyz`) on every
+exit; if a run was killed hard, do it yourself:
+`APP_URL=https://api.getelyra.xyz npm run telegram:webhook`.
+
+Then `--info`. If `last_error_message` names a 401,
 the webhook secret in the environment and the one Telegram holds have
 diverged; re-run the setup script.
 

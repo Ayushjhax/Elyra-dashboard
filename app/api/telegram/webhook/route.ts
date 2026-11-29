@@ -26,6 +26,10 @@ import {
 --------------------------------------------------------------------------- */
 
 export const runtime = "nodejs";
+/* The reply is sent after the 200 (`after`), inside this invocation. A Desk
+   session is a few rounds of parallel model calls and a Scout read can
+   transcribe a video, so the invocation gets what /api/desk gets. */
+export const maxDuration = 300;
 
 /** No body on a rejection: nothing to learn from probing this endpoint. */
 const UNAUTHORIZED = new NextResponse(null, { status: 401 });

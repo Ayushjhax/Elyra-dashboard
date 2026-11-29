@@ -34,6 +34,18 @@ const PORT = Number(process.env.PORT ?? 3000);
 const ENV_FILE = ".env.local";
 const TUNNEL_PATTERN = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
 
+/**
+ * Where the bot goes back to when this exits.
+ *
+ * There is one bot, and production answers it: while this runs, every
+ * person's messages reach this laptop instead. The script used to leave the
+ * webhook on the tunnel when it stopped — "points at a dead host until you
+ * run this again" — and that is exactly how the live bot went silent for
+ * days: a 530 from a tunnel that no longer existed, against every message.
+ * So every exit puts it back.
+ */
+const RESTORE_URL = (process.env.TELEGRAM_PRODUCTION_URL ?? "https://api.getelyra.xyz").replace(/\/$/, "");
+
 function fail(message: string): never {
   console.error(`\n  ${message}\n`);
   process.exit(1);
@@ -234,6 +246,9 @@ try {
 
 const APP_URL_LINE = /^APP_URL=.*$/m;
 const nextLine = `APP_URL=${tunnelUrl}`;
+/* Kept so the exit can put it back: a tunnel hostname left in APP_URL is a
+   dead address the next `telegram:webhook` run would register. */
+const originalLine = APP_URL_LINE.exec(envText)?.[0] ?? null;
 
 const updated = APP_URL_LINE.test(envText)
   ? envText.replace(APP_URL_LINE, nextLine)
@@ -241,6 +256,42 @@ const updated = APP_URL_LINE.test(envText)
 
 writeFileSync(ENV_FILE, updated);
 log(`APP_URL              written to ${ENV_FILE}`);
+
+/* ---------------------------------------------------------------------------
+   Putting it back. Runs once, on every exit after the webhook was touched:
+   Ctrl-C, the tunnel dying, a failed registration.
+--------------------------------------------------------------------------- */
+
+let restored: Promise<void> | null = null;
+
+function restore(): Promise<void> {
+  if (restored !== null) return restored;
+  restored = (async () => {
+    try {
+      const current = readFileSync(ENV_FILE, "utf8");
+      /* Only our own line is undone; an APP_URL someone changed meanwhile stays. */
+      if (current.includes(nextLine)) {
+        writeFileSync(ENV_FILE, originalLine === null ? current.replace(`${nextLine}\n`, "") : current.replace(nextLine, originalLine));
+        log(`APP_URL              restored in ${ENV_FILE}`);
+      }
+    } catch {
+      log(`APP_URL              could not be restored in ${ENV_FILE} — set it back by hand`);
+    }
+    const code = await new Promise<number>((resolve) => {
+      const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/set-telegram-webhook.mts"], {
+        stdio: "inherit",
+        env: { ...process.env, APP_URL: RESTORE_URL },
+      });
+      child.on("exit", (exitCode) => resolve(exitCode ?? 1));
+    });
+    if (code === 0) log(`The bot is back on ${RESTORE_URL}.`);
+    else {
+      log(`Could not point the bot back at ${RESTORE_URL}. Until you do, nobody's messages arrive:`);
+      log(`    APP_URL=${RESTORE_URL} npm run telegram:webhook`);
+    }
+  })();
+  return restored;
+}
 
 /* ---------------------------------------------------------------------------
    4. Register, reusing the one script that knows how.
@@ -260,23 +311,42 @@ const registered = await new Promise<number>((resolve) => {
 });
 
 if (registered !== 0) {
-  await abort(tunnel, "Registering the webhook failed — see above.");
+  /* setWebhook may have gone through before the command menu failed, so the
+     bot could already be pointing here: put it back before leaving. */
+  await stopTunnel(tunnel);
+  await restore();
+  fail("Registering the webhook failed — see above.");
 }
 
 log("");
-log("The bot is now pointed at this machine. Send it /portfolio to check.");
-log("Ctrl-C closes the tunnel — the webhook then points at a dead host");
-log("until you run this again.");
+log("The bot is now pointed at this machine — it is the production bot, so");
+log("everyone's messages reach you until this stops. Send it /help to check.");
+log(`Ctrl-C closes the tunnel and points the bot back at ${RESTORE_URL}.`);
 log("");
 
 /* Hold the process open for as long as the tunnel lives. */
+/* One leaving, shared: stopping the tunnel fires its own `exit`, which calls
+   this again — and that second call must wait for the restore, not exit
+   underneath it. */
+let leaving: Promise<never> | null = null;
+function leave(code: number): Promise<never> {
+  if (leaving === null) {
+    leaving = (async () => {
+      await stopTunnel(tunnel);
+      await restore();
+      process.exit(code);
+    })();
+  }
+  return leaving;
+}
+
 tunnel.on("exit", (code) => {
-  console.log(`\n  Tunnel closed (code ${code}). The webhook is now stale.\n`);
-  process.exit(code ?? 0);
+  console.log(`\n  Tunnel closed (code ${code}).\n`);
+  void leave(code ?? 0);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
-    tunnel.kill();
+    void leave(0);
   });
 }

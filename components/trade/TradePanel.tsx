@@ -498,6 +498,9 @@ function Ticket({
   /* The account the header shows — Live or Paper — is the account the order goes to; a Paper trade always goes to paper. */
   const paperFeed = usePaper();
   const mode = paperOnly ? "paper" : paperFeed.mode;
+  /* Until /api/paper has answered, `paperFeed.mode` is Live by default, not by the person's
+     choice — the switch may be on Paper. Nothing but a Paper trade is sent until it is known. */
+  const accountUnknown = !paperOnly && !paperFeed.known;
   const [sizeUsd, setSizeUsd] = useState("100");
   const [leverage, setLeverage] = useState(2);
   const [tpPct, setTpPct] = useState("4");
@@ -584,7 +587,7 @@ function Ticket({
   };
 
   const submit = async () => {
-    if (inFlight.current || !(size > 0)) return;
+    if (inFlight.current || !(size > 0) || accountUnknown) return;
     if (type === "limit" && (preview.entry === null || preview.takeProfit === null || preview.stopLoss === null)) {
       setError(t("Enter the price to open at."));
       return;
@@ -733,16 +736,14 @@ function Ticket({
           <input inputMode="decimal" value={sizeUsd} onChange={(event) => edit(setSizeUsd)(event.target.value)} className={FIELD} />
         </Field>
         <Field label={t("Leverage")}>
-          <span className="relative block">
-            <select value={leverage} onChange={(event) => edit(setLeverage)(Number(event.target.value))} className={cn(FIELD, "appearance-none pr-9")}>
-              {Array.from({ length: LIMITS.maxLeverage }, (_, index) => index + 1).map((value) => (
-                <option key={value} value={value}>
-                  {value}×
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={16} strokeWidth={1.5} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary" />
-          </span>
+          {/* The chevron is every select's own (app/globals.css). */}
+          <select value={leverage} onChange={(event) => edit(setLeverage)(Number(event.target.value))} className={FIELD}>
+            {Array.from({ length: LIMITS.maxLeverage }, (_, index) => index + 1).map((value) => (
+              <option key={value} value={value}>
+                {value}×
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label={t("Take-profit (%)")}>
           <input inputMode="decimal" value={tpPct} onChange={(event) => edit(setTpPct)(event.target.value)} className={FIELD} />
@@ -784,17 +785,22 @@ function Ticket({
             <p id="ticket-risk" className="type-body-sm text-text-secondary">
               {t("Isolated margin, held to Elyra's limits and your account's. Leverage magnifies losses; a stop can fill past its price in a fast market.")}
             </p>
+            {accountUnknown && paperFeed.error !== null && (
+              <p role="status" className="type-body-sm text-caution">
+                {t("Elyra could not read whether orders go to Live or Paper, so nothing is sent until it can. It tries again every minute.")}
+              </p>
+            )}
             <button
               ref={submitRef}
               type="button"
               aria-describedby="ticket-risk"
               aria-disabled={busy || undefined}
-              disabled={!(size > 0)}
+              disabled={!(size > 0) || accountUnknown}
               onClick={() => void submit()}
               className="graphite-glass-cta graphite-cta-rect type-body inline-flex h-12 items-center justify-center gap-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy && <LoaderCircle size={16} strokeWidth={2} aria-hidden className="motion-safe:animate-spin" />}
-              {busy ? t("Sending…") : action}
+              {busy ? t("Sending…") : accountUnknown ? t("Loading…") : action}
             </button>
           </div>
         </>

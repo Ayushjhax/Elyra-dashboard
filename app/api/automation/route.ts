@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { LIMITS } from "@/lib/autotrade/rules";
 import { STRATEGY_OPTIONS, automationUser } from "@/lib/autotrade/session";
-import { listOrders, listPositions, listRules, liveEnabled, paperAnalysis, readAgent, readSettings, tablesMissing, tradingNetwork } from "@/lib/autotrade/store";
+import { listOrders, listPositionsWithOpen, listRules, liveEnabled, paperAnalysis, readAgent, readSettings, tablesMissing, tradingNetwork } from "@/lib/autotrade/store";
 import type { AutomationResponse } from "@/lib/autotrade/types";
 import { serviceClient } from "@/lib/supabase/server";
 
@@ -32,7 +32,7 @@ export async function GET(request: Request): Promise<Response> {
       listRules(userId),
       /* Enough history for the drawer's record: its trade history and the
          analysis are computed from the same rows (lib/autotrade/history.ts). */
-      listPositions(userId, HISTORY_LIMIT),
+      listPositionsWithOpen(userId, HISTORY_LIMIT),
       listOrders(userId),
     ]);
     const analysis = await paperAnalysis(userId, rules);
@@ -63,7 +63,14 @@ export async function POST(request: Request): Promise<Response> {
   if ("response" in resolved) return resolved.response;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const current = await readSettings(resolved.userId);
+  /* The save writes every setting, so it starts from the stored ones or not at
+     all: from defaults it would overwrite the loss limit and the open count. */
+  let current: Awaited<ReturnType<typeof readSettings>>;
+  try {
+    current = await readSettings(resolved.userId);
+  } catch {
+    return NextResponse.json({ error: "The settings could not be read, so nothing was changed. Try again shortly." }, { status: 503 });
+  }
   const next = { ...current };
 
   if (typeof body.paused === "boolean") next.paused = body.paused;

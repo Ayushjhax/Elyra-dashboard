@@ -255,10 +255,15 @@ export function WatchlistWidget({ open, onOpenChange, controls }: WidgetProps) {
         </div>
       </div>
 
-      <div aria-hidden="true" className="watch-columns type-eyebrow mx-3 mt-3 grid grid-cols-[minmax(0,1fr)_auto_34px] gap-2 border-b border-border-subtle px-2 pb-2 text-text-secondary">
-        <span>{t("Market")}</span>
-        <span className="text-right">{t("Price / 24h")}</span>
-        <Star size={12} className="justify-self-center" />
+      {/* Laid out as a row is, so each heading sits over its column: a row starts 15px in (the list's
+          8px, its 1px border, the button's 6px), its price ends 6px before the star, and the star's
+          32px button ends 11px from the edge. */}
+      <div aria-hidden="true" className="watch-columns type-eyebrow mt-3 ml-3 mr-2.75 flex items-center border-b border-border-subtle pb-2 pl-0.75 text-text-secondary">
+        <span className="min-w-0 flex-1 truncate">{t("Market")}</span>
+        <span className="pr-1.5 text-right">{t("Price / 24h")}</span>
+        <span className="flex w-8 shrink-0 justify-center">
+          <Star size={12} />
+        </span>
       </div>
       <div className="max-h-[360px] overflow-y-auto px-2 py-2">
         {watchlist.length === 0 ? (

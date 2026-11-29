@@ -88,7 +88,9 @@ export function FollowForm({
   const [maxLeverage, setMaxLeverage] = useState(String(initial?.maxLeverage ?? standard.maxLeverage));
   const [maxDriftPct, setMaxDriftPct] = useState(String(initial?.maxDriftPct ?? standard.maxDriftPct));
   /* A new copy starts on the account the header shows; a copy can still be moved to the other one. */
-  const account = usePaper().mode;
+  const paperFeed = usePaper();
+  /* Until /api/paper has answered, its Live is a default, not the person's choice: start on paper. */
+  const account = paperFeed.known ? paperFeed.mode : "paper";
   const [mode, setMode] = useState<RuleMode>(initial?.mode ?? (account === "live" && live.enabled ? "live" : "paper"));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

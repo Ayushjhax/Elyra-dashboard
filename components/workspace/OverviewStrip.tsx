@@ -60,10 +60,12 @@ function Skeleton({ className }: { className?: string }) {
 
 /** One figure: a quiet label over the number. */
 function Figure({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  /* Every value sits on the portfolio total's 28px line, so each figure is as tall as the first and
+     the row, which centres them, puts every label on one line — a shorter "Available" had sat 4px lower. */
   return (
     <div className={cn("flex min-w-0 flex-col justify-center", className)}>
       <span className="type-label whitespace-nowrap text-text-muted">{label}</span>
-      <div className="flex min-w-0 items-baseline gap-2">{children}</div>
+      <div className="flex min-w-0 items-baseline gap-2 *:leading-7">{children}</div>
     </div>
   );
 }

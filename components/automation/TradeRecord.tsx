@@ -342,7 +342,9 @@ function AnalysisCard({ analysis, anyClosed, onClear }: { analysis: PaperAnalysi
             : t("From the {count} closed paper trades in the history above, as filtered.", { count: overall.trades })}
         </p>
 
-        <dl className="grid grid-cols-3 divide-x divide-border-subtle rounded-card border border-border-subtle bg-surface-base py-3 *:px-3">
+        {/* The count and the rate take the width they need and the dollar result the rest: three equal
+            thirds left "+$271.37" running past its cell on a narrow column. */}
+        <dl className="grid grid-cols-[auto_auto_minmax(0,1fr)] divide-x divide-border-subtle rounded-card border border-border-subtle bg-surface-base py-3 *:px-3">
           <Figure large label={t("Closed trades")} value={String(overall.trades)} />
           <Figure large label={t("Win rate")} value={percent(overall.winRate)} />
           <Figure large label={t("Net result")} value={signedUsd(overall.netPnlUsd)} valueTone={tone(overall.netPnlUsd)} />

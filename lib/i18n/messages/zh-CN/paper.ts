@@ -23,6 +23,8 @@ export const paper: Messages = {
     "正在领取…",
   "Closed result":
     "已平仓盈亏",
+  "Elyra could not read whether orders go to Live or Paper, so nothing is sent until it can. It tries again every minute.":
+    "Elyra 暂时无法读取订单发往实盘还是模拟账户，读取成功前不会发送任何订单。每分钟会自动重试。",
   "Equity {equity}":
     "权益 {equity}",
   "Live account":

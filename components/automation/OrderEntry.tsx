@@ -31,22 +31,35 @@ import { useT } from "@/lib/i18n/client";
 type Tab = "market" | "limit";
 
 /** Whether an order on the chosen account can be sent, and if not, why. */
-function useSendable(data: AutomationResponse): { mode: "paper" | "live"; blocked: string | null; liveNote: string } {
+function useSendable(data: AutomationResponse): { mode: "paper" | "live"; blocked: string | null; liveReady: boolean; liveNote: string } {
   const t = useT();
-  const mode = usePaper().mode;
+  const paper = usePaper();
+  const mode = paper.mode;
   const keyReady = data.agent !== null && data.agent.approved && data.agent.network === data.live.network;
   const liveNote = !data.live.enabled
     ? t("This server sends no live orders, so an order on Live is refused. Switch to Paper to practise.")
     : t("Approve Elyra's trading key on Automation before trading live on Hyperliquid {network}.", { network: data.live.network });
-  const blocked =
-    mode !== "live" ? null : !data.live.enabled ? t("Live orders are unavailable on this server.") : !keyReady ? t("Live orders need the trading key approved.") : null;
-  return { mode, blocked, liveNote };
+  /* Until /api/paper has answered, `mode` is Live by default, not by choice — the switch may be on Paper. */
+  const blocked = !paper.known
+    ? paper.error !== null
+      ? t("Elyra could not read whether orders go to Live or Paper, so nothing is sent until it can. It tries again every minute.")
+      : t("Loading…")
+    : mode !== "live"
+      ? null
+      : !data.live.enabled
+        ? t("Live orders are unavailable on this server.")
+        : !keyReady
+          ? t("Live orders need the trading key approved.")
+          : null;
+  /* For the account row's note: whether Live itself could send, apart from the account still loading. */
+  const liveReady = mode !== "live" || (data.live.enabled && keyReady);
+  return { mode, blocked, liveReady, liveNote };
 }
 
 function MarketForm({ data, feed }: { data: AutomationResponse; feed: AutomationFeed }) {
   const t = useT();
   const [form, setForm] = useState({ coin: "BTC", sizeUsd: "50", leverage: "2", takeProfitPct: "4", stopLossPct: "2" });
-  const { mode, blocked, liveNote } = useSendable(data);
+  const { mode, blocked, liveReady, liveNote } = useSendable(data);
   const [busy, setBusy] = useState<"long" | "short" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -107,7 +120,7 @@ function MarketForm({ data, feed }: { data: AutomationResponse; feed: Automation
           <input id="trade-sl" inputMode="decimal" className={field} value={form.stopLossPct} onChange={set("stopLossPct")} />
         </Field>
       </Pair>
-      <OrderAccount liveReady={blocked === null} liveNote={liveNote} />
+      <OrderAccount liveReady={liveReady} liveNote={liveNote} />
       <p className="type-label text-text-muted">
         {t("Opens at the market now, isolated margin, with the take-profit and stop-loss set from the fill and placed on Hyperliquid in the same request. Stock markets are trade[XYZ] perps — contracts that track the share price, not shares — and keep their own margin on Hyperliquid.")}
       </p>
@@ -137,7 +150,7 @@ function MarketForm({ data, feed }: { data: AutomationResponse; feed: Automation
 function LimitForm({ data, feed }: { data: AutomationResponse; feed: AutomationFeed }) {
   const t = useT();
   const [form, setForm] = useState({ coin: "BTC", side: "long", price: "", sizeUsd: "50", leverage: "2", takeProfit: "", stopLoss: "" });
-  const { mode, blocked, liveNote } = useSendable(data);
+  const { mode, blocked, liveReady, liveNote } = useSendable(data);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -202,7 +215,7 @@ function LimitForm({ data, feed }: { data: AutomationResponse; feed: AutomationF
           <input id="order-sl" inputMode="decimal" className={field} value={form.stopLoss} onChange={set("stopLoss")} placeholder={long ? t("Below the entry") : t("Above the entry")} />
         </Field>
       </Pair>
-      <OrderAccount liveReady={blocked === null} liveNote={liveNote} />
+      <OrderAccount liveReady={liveReady} liveNote={liveNote} />
       <p className="type-label text-text-muted">
         {t("A long waits below the current price and a short above it. Live orders rest on Hyperliquid and fill there even when Elyra is closed; the take-profit and stop-loss attach the moment it fills. Paper orders fill at the next five-minute check after the price trades through the level.")}
       </p>

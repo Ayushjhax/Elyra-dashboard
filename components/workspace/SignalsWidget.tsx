@@ -512,10 +512,19 @@ function FeedLine({
       <span className={cn("shrink-0", state === "disconnected" ? "text-negative" : "text-text-secondary")}>
         {words[state]}
       </span>
+      {/* Each dot is its own item, so the row's gap falls evenly on both sides of it. */}
       {at !== null && now !== null && (
-        <span className="shrink-0 whitespace-nowrap">· {age(at, now, t.locale)}</span>
+        <>
+          <span aria-hidden className="shrink-0">·</span>
+          <span className="shrink-0 whitespace-nowrap">{age(at, now, t.locale)}</span>
+        </>
       )}
-      {source && <span className="min-w-0 truncate whitespace-nowrap">· {source}</span>}
+      {source && (
+        <>
+          <span aria-hidden className="shrink-0">·</span>
+          <span className="min-w-0 truncate whitespace-nowrap">{source}</span>
+        </>
+      )}
     </p>
   );
 }

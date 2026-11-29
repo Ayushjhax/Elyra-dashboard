@@ -60,6 +60,14 @@ export interface AutotradeReport {
 
 const STALE_OPENING_MS = 10 * 60_000;
 
+/** The account's limits or open positions could not be read on this check. */
+class AccountUnreadable extends Error {
+  constructor() {
+    super("The account's limits could not be read on this check, so no entry was made. It will try again in five minutes.");
+    this.name = "AccountUnreadable";
+  }
+}
+
 const usd = (value: number) => `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const px = (value: number) => `$${Number(value.toPrecision(6))}`;
 
@@ -304,10 +312,17 @@ export async function runAutotrade(now: number = Date.now()): Promise<AutotradeR
     const startOfDay = new Date(now);
     startOfDay.setUTCHours(0, 0, 0, 0);
     const [settings, today, openNow] = await Promise.all([
-      readSettings(userId),
+      readSettings(userId).catch(() => {
+        throw new AccountUnreadable();
+      }),
       db.from("trading_positions").select("realised_pnl_usd").eq("user_id", userId).gte("closed_at", startOfDay.toISOString()),
       db.from("trading_positions").select("id, rule_id, coin, mode, status").eq("user_id", userId).in("status", ["opening", "open"]),
     ]);
+    /* An unread result is not a zero one: read as zero, today's losses would
+       pass the loss limit, and no open rows would pass the open count and let
+       a rule already in a position enter again. The rule waits a check
+       instead; its take-profit and stop-loss stand meanwhile. */
+    if (today.error !== null || openNow.error !== null) throw new AccountUnreadable();
     const realisedTodayUsd = (today.data ?? []).reduce((sum, entry) => sum + (num(entry.realised_pnl_usd) || 0), 0);
     /* Resting live limit orders, by coin: Hyperliquid nets one position per
        coin, so a rule must not enter where an order may fill. */
@@ -418,7 +433,10 @@ export async function runAutotrade(now: number = Date.now()): Promise<AutotradeR
       /* A paper entry needs its margin from the paper account (lib/paper/store.ts), as a paper order by hand does.
          Elyra's own rules (lib/copy/house.ts) have no account to draw on. */
       if (rule.mode === "paper" && rule.userId !== HOUSE_USER_ID) {
-        const refusal = await paperGate(rule.userId, rule.sizeUsd / Math.max(1, rule.leverage)).catch(() => null);
+        /* An unread paper account is a refusal, not a pass: its margin is the check. */
+        const refusal = await paperGate(rule.userId, rule.sizeUsd / Math.max(1, rule.leverage)).catch(
+          () => "The paper account could not be read, so its margin could not be checked.",
+        );
         if (refusal !== null) {
           await note(`Signal on the latest bar, but nothing was entered. ${refusal}`);
           continue;
@@ -511,7 +529,7 @@ export async function runAutotrade(now: number = Date.now()): Promise<AutotradeR
       }
     } catch (error) {
       report.notes.push(`rule ${rule.id}: ${error instanceof Error ? error.message : "failed"}`);
-      await note("This check failed; it will try again in five minutes.").catch(() => null);
+      await note(error instanceof AccountUnreadable ? error.message : "This check failed; it will try again in five minutes.").catch(() => null);
     }
   }
 

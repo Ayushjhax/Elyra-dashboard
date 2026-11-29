@@ -120,8 +120,21 @@ export interface SettingsView {
   maxOpenPositions: number;
 }
 
+/**
+ * The account's settings, or the defaults when it has never saved any.
+ *
+ * A read that fails is not "never saved any": the defaults are unpaused with
+ * their own limits, so answering with them would quietly resume a paused
+ * account, loosen its loss limit for the engine and the hand-order gate, and
+ * be written back over the stored settings by the next save. So a failed
+ * read throws; only a table that does not exist yet (before migration 0018)
+ * answers with the defaults, since then nothing was ever saved.
+ */
 export async function readSettings(userId: string): Promise<SettingsView> {
-  const { data } = await serviceClient().from("trading_settings").select("*").eq("user_id", userId).maybeSingle();
+  const { data, error } = await serviceClient().from("trading_settings").select("*").eq("user_id", userId).maybeSingle();
+  /* Only the table's absence, by code: `tablesMissing` also matches any message naming a trading_ table, which a timeout or a permission error can. */
+  const absent = error?.code === "42P01" || error?.code === "PGRST205";
+  if (error !== null && error !== undefined && !absent) throw new Error(`The automation settings could not be read: ${error.message}`);
   if (data === null || data === undefined) return { ...DEFAULT_SETTINGS };
   return { paused: data.paused, dailyLossLimitUsd: num(data.daily_loss_limit_usd), maxOpenPositions: data.max_open_positions };
 }
@@ -165,6 +178,30 @@ export async function listPositions(userId: string, limit = 50): Promise<Positio
     .limit(limit);
   if (error !== null) throw new Error(error.message);
   return (data ?? []).map(toPosition);
+}
+
+/**
+ * The latest `limit` positions, and every position still open however old:
+ * a surface that lists the recent ones is also where an open one is closed or
+ * its exits moved, so an open position must never fall off the end of the
+ * page. Newest first; the older open ones, all older than the page, follow it.
+ */
+export async function listPositionsWithOpen(userId: string, limit: number): Promise<PositionView[]> {
+  const [recent, open] = await Promise.all([
+    listPositions(userId, limit),
+    serviceClient()
+      .from("trading_positions")
+      .select("*")
+      .eq("user_id", userId)
+      .in("status", ["opening", "open"])
+      .order("opened_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (error !== null) throw new Error(error.message);
+        return (data ?? []).map(toPosition);
+      }),
+  ]);
+  const seen = new Set(recent.map((position) => position.id));
+  return [...recent, ...open.filter((position) => !seen.has(position.id))];
 }
 
 /** Whether a Supabase error is migration 0018 not having been applied. */

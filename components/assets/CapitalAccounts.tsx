@@ -1025,7 +1025,9 @@ function DataPanel({
               </TabsTrigger>
             ))}
           </TabsList>
-          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 py-2 compact:flex-none">
+          {/* On a phone the search takes a row of its own above the tabs, which stay on the border:
+              beside three tabs it had shrunk to a sliver with the filter button over it. */}
+          <div className="order-first ml-auto flex min-w-0 flex-1 basis-full items-center justify-end gap-2 pt-3 compact:order-none compact:flex-none compact:basis-auto compact:py-2">
             <label className="relative min-w-0 flex-1 compact:w-64 compact:flex-none">
               <span className="sr-only">{placeholder}</span>
               <Search size={15} strokeWidth={1.5} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />

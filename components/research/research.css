@@ -76,9 +76,10 @@
     gap: 24px;
   }
 }
-/* On a phone the seven tabs do not fit and the strip scrolls. Its trailing
-   edge fades while more tabs lie past it, so the cut-off one reads as "more"
-   rather than as a clipped word, and the fade lifts at the end. Driven by
+/* On a phone the tabs do not fit and the strip scrolls. Each edge fades
+   while more tabs lie past it — the trailing edge at the start, both in the
+   middle, the leading edge at the end — so a cut-off tab reads as "more"
+   rather than as a clipped word ("kets" for "Prediction markets"). Driven by
    the strip's own scroll, so a strip that fits has no timeline and no fade;
    a browser without scroll timelines keeps the plain strip. The mask uses
    only alpha — the token is there for its opacity, not its colour. */
@@ -88,12 +89,21 @@
     animation-timeline: scroll(self inline);
   }
   @keyframes r-tabs-more {
-    from,
-    98% {
+    from {
       mask-image: linear-gradient(to right, var(--text-primary) calc(100% - 48px), transparent);
     }
+    2%,
+    98% {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        var(--text-primary) 48px,
+        var(--text-primary) calc(100% - 48px),
+        transparent
+      );
+    }
     to {
-      mask-image: none;
+      mask-image: linear-gradient(to right, transparent, var(--text-primary) 48px);
     }
   }
 }
@@ -132,7 +142,9 @@
 }
 .research-workspace input:not([type="checkbox"]),
 .research-workspace select {
-  background: var(--surface-base);
+  /* The colour alone: the shorthand would wipe the select's chevron
+     (app/globals.css). */
+  background-color: var(--surface-base);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-primary);

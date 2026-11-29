@@ -99,6 +99,7 @@
     ],
     "setupFiles": [
       "<rootDir>/jest.setup.js"
-    ]
+    ],
+    "testTimeout": 15000
   }
 }

@@ -44,9 +44,13 @@ export function Field({
   className?: string;
   children: React.ReactNode;
 }) {
+  /* In a Pair both fields are as tall as the taller; the label takes the slack and sits on its last
+     line, so when one label wraps ("Take-profit (% from entry)" on a phone) the two inputs still line up. */
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex flex-1 items-end">
+        <Label htmlFor={id}>{label}</Label>
+      </div>
       {children}
       {problem ? (
         <p id={`${id}-problem`} className="type-label text-negative">

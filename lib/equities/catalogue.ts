@@ -39,15 +39,12 @@ export interface EquityToken {
   ticker: string | null;
   /** Secondary-market price of one token, USD. */
   priceUsd: number | null;
-  /** How Elyra's swap names it — null when it is not traded here. */
-  swap: { symbol: string } | null;
   /**
-   * The token's own artwork, https only: the listing's icon for Backpack
-   * Securities' tokens, Jupiter's verified index for the rest on Solana.
-   * Null where neither has one — Robinhood Chain's tokens — and the page
-   * shows the company's logo instead.
+   * How Elyra's swap names it — null when it is not traded here. A token
+   * carries no artwork of its own: the page marks every token with its
+   * share's company logo, so one share's tokens all look alike.
    */
-  icon: string | null;
+  swap: { symbol: string } | null;
 }
 
 export interface EquityGroup {

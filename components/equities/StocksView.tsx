@@ -7,7 +7,6 @@ import { SkeletonRows } from "@/components/portfolio/primitives";
 import { useElyraAuth } from "@/components/providers/PrivyClientProvider";
 import { DrawerCard } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
-import { CoinMark } from "@/components/ui/CoinMark";
 import { CompanyMark } from "@/components/ui/CompanyMark";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ISSUER_ORDER, matches, type EquityGroup, type EquityIssuer } from "@/lib/equities/catalogue";
@@ -108,38 +107,43 @@ function Premium({ value }: { value: number | null }) {
   );
 }
 
+/* One mark for a share and every token of it: the company's logo by its
+   ticker (Parqet, then Financial Modeling Prep), or its monogram where
+   neither carries one. Issuers' own artwork is not used — each draws the
+   same company differently (inset, boxed, recoloured), and the issuer is
+   named beside the symbol anyway. One size and one gap, so the marks sit in
+   one column and the share's name and its tokens' symbols start at one edge. */
+const MARK = 32;
+
 function GroupCard({ group, onTrade, issuerLabel }: { group: EquityGroup; onTrade: (symbol: string) => void; issuerLabel: (issuer: EquityIssuer) => string }) {
   const t = useT();
   return (
     <li className="rounded-card border border-border-subtle bg-surface-raised p-3">
       <div className="flex items-center justify-between gap-3">
-        {/* The company's logo by its ticker (Parqet, then Financial Modeling
-            Prep), or its monogram where neither carries one. */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <CompanyMark ticker={group.ticker} name={group.name} size={32} />
+        <div className="flex min-w-0 items-center gap-3">
+          <CompanyMark ticker={group.ticker} name={group.name} size={MARK} />
           <div className="min-w-0">
             <p className="type-data text-text-primary">{group.ticker}</p>
             <p className="type-label truncate text-text-muted">{group.name}</p>
           </div>
         </div>
-        <div className="shrink-0 text-right">
+        {/* On a phone, at most half the row, so "outside regular hours" wraps
+            rather than cutting the company's name to a letter. */}
+        <div className="max-w-[50%] shrink-0 text-right @[22rem]:max-w-none">
           <p className="type-data-sm tabular-nums text-text-primary">{group.shareUsd === null ? "—" : formatPriceUsd(group.shareUsd)}</p>
           <p className="type-label text-text-muted">
             {group.session !== null && group.session !== "regular" ? t("Share price · outside regular hours") : t("Share price")}
           </p>
         </div>
       </div>
-      <ul className="mt-2 flex flex-col divide-y divide-border-subtle">
+      {/* The tokens share one grid (each row a subgrid of it), so prices end
+          at one edge and a read-only row's line up with a tradable row's,
+          with the action column only as wide as its widest entry. */}
+      <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-3 divide-y divide-border-subtle">
         {group.tokens.map((token) => (
-          <li key={`${token.chain}:${token.address}`} className="flex items-center gap-3 py-2">
-            {/* The token's own artwork; where it has none, the company's. */}
-            <CoinMark
-              symbol={token.symbol}
-              logo={token.icon}
-              fallback={<CompanyMark ticker={group.ticker} name={group.name} size={24} />}
-              size={24}
-            />
-            <div className="min-w-0 flex-1">
+          <li key={`${token.chain}:${token.address}`} className="col-span-full grid grid-cols-subgrid items-center py-2">
+            <CompanyMark ticker={group.ticker} name={group.name} size={MARK} />
+            <div className="min-w-0">
               <p className="type-body-sm truncate text-text-primary">
                 {token.symbol} <span className="type-label text-text-muted">· {t(issuerLabel(token.issuer))}</span>
               </p>
@@ -147,18 +151,29 @@ function GroupCard({ group, onTrade, issuerLabel }: { group: EquityGroup; onTrad
                 {token.chain === "solana" ? t("Solana") : t("Robinhood Chain")} · {truncateMiddle(token.address, 4, 4)}
               </p>
             </div>
-            <div className="shrink-0 text-right">
+            <div className="text-right">
               <p className="type-data-sm tabular-nums text-text-primary">{token.priceUsd === null ? "—" : formatPriceUsd(token.priceUsd)}</p>
               <Premium value={token.premiumPct} />
             </div>
-            {token.swap !== null ? (
-              <Button size="xs" variant="quiet" onClick={() => onTrade(token.swap!.symbol)} aria-label={t("Trade {symbol}", { symbol: token.symbol })}>
-                <ArrowRightLeft size={12} aria-hidden />
-                {t("Trade")}
-              </Button>
-            ) : (
-              <span className="type-label w-14 shrink-0 text-right text-text-muted">{t("Read only")}</span>
-            )}
+            <div className="flex justify-end">
+              {token.swap !== null ? (
+                /* On a phone the button is its icon (the label is in aria-label),
+                   which leaves the token's issuer and address room to read. */
+                <Button
+                  size="xs"
+                  variant="quiet"
+                  onClick={() => onTrade(token.swap!.symbol)}
+                  aria-label={t("Trade {symbol}", { symbol: token.symbol })}
+                  className="pointer-coarse:min-w-10 @[22rem]:pointer-coarse:min-w-0"
+                >
+                  <ArrowRightLeft size={12} aria-hidden />
+                  <span className="hidden @[22rem]:inline">{t("Trade")}</span>
+                </Button>
+              ) : (
+                /* As wide as the icon button on a phone, two lines if it must. */
+                <span className="type-label max-w-10 text-right text-text-muted @[22rem]:max-w-none">{t("Read only")}</span>
+              )}
+            </div>
           </li>
         ))}
       </ul>

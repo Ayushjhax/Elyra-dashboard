@@ -131,8 +131,14 @@ export function DecisionBrief() {
           onClick={() => setOpen(!open)}
           className="flex w-full items-center gap-2 rounded-card px-3 py-2.5 text-left"
         >
+          {/* The dot is its own item, so the row's gap falls evenly on both sides of it. */}
           <span className="type-eyebrow text-text-secondary">{t("Decision brief")}</span>
-          {symbol && <span className="type-data-sm text-text-secondary">· {symbol}</span>}
+          {symbol && (
+            <>
+              <span aria-hidden className="type-data-sm text-text-secondary">·</span>
+              <span className="type-data-sm text-text-secondary">{symbol}</span>
+            </>
+          )}
           <ChevronDown
             size={14}
             strokeWidth={1.5}

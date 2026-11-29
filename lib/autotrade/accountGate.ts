@@ -34,7 +34,14 @@ export async function accountGate(
   marginUsd?: number,
 ): Promise<GateResult> {
   const db = serviceClient();
-  const settings = await readSettings(userId);
+  /* Every limit below is a refusal when it cannot be read, never a pass: an
+     unread pause switch or loss limit is not an unpaused or unlimited one. */
+  let settings: Awaited<ReturnType<typeof readSettings>>;
+  try {
+    settings = await readSettings(userId);
+  } catch {
+    return { ok: false, error: "Your automation settings could not be read, so nothing was sent. Try again shortly.", status: 503 };
+  }
   if (settings.paused) return { ok: false, error: `Automation is paused. Resume it to place ${what}.`, status: 400 };
 
   const startOfDay = new Date();
@@ -48,6 +55,7 @@ export async function accountGate(
     return { ok: false, error: tablesMissing(openOrders.error) ? MIGRATION : "Orders could not be read.", status: 503 };
   }
   if (openPositions.error !== null) return { ok: false, error: "Positions could not be read.", status: 503 };
+  if (today.error !== null) return { ok: false, error: "Today's results could not be read, so the loss limit cannot be checked. Try again shortly.", status: 503 };
 
   const realised = (today.data ?? []).reduce((sum, row) => sum + (num(row.realised_pnl_usd) || 0), 0);
   if (realised <= -settings.dailyLossLimitUsd) {

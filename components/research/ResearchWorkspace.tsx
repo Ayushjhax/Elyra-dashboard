@@ -107,7 +107,6 @@ export function ResearchWorkspace() {
               role="tabpanel"
               aria-labelledby={`research-tab-${id}`}
               hidden={tab !== id}
-              tabIndex={0}
             >
               {id === "reports" && <ReportsTab active={tab === id} />}
               {id === "backtests" && <BacktestsTab />}

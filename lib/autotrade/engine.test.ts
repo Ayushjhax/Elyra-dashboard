@@ -165,6 +165,58 @@ describe("runAutotrade on paper", () => {
     expect((await runAutotrade(NOW)).entered).toBe(0);
     expect(state.db.rows("trading_rules")[0].last_note).toMatch(/paused/);
   });
+
+  /* Each limit is a refusal when it cannot be read: an unread switch is not
+     an unpaused one, an unread day is not a day without losses, and unread
+     open rows are not an empty book. */
+  it("enters nothing when the settings cannot be read, rather than taking the unpaused defaults", async () => {
+    seedRule();
+    state.db.seed("trading_settings", [{ user_id: "user-1", paused: true, daily_loss_limit_usd: 100, max_open_positions: 3 }]);
+    state.db.failRead("trading_settings", "*");
+    expect((await runAutotrade(NOW)).entered).toBe(0);
+    expect(state.db.rows("trading_rules")[0].last_note).toMatch(/limits could not be read/);
+  });
+
+  it("enters nothing when today's results cannot be read, rather than counting them as no loss", async () => {
+    seedRule();
+    state.db.seed("trading_positions", [
+      { id: "lost", user_id: "user-1", rule_id: null, status: "closed", coin: "ETH", side: "long", mode: "paper", opened_at: new Date(NOW - HOUR).toISOString(), closed_at: new Date(NOW - 60_000).toISOString(), realised_pnl_usd: -500 },
+    ]);
+    state.db.failRead("trading_positions", "realised_pnl_usd");
+    expect((await runAutotrade(NOW)).entered).toBe(0);
+    expect(state.db.rows("trading_rules")[0].last_note).toMatch(/limits could not be read/);
+  });
+
+  it("enters nothing when its open positions cannot be read, rather than entering again beside one", async () => {
+    seedRule();
+    state.db.seed("trading_positions", [
+      {
+        id: "held",
+        user_id: "user-1",
+        rule_id: "11111111-1111-1111-1111-111111111111",
+        status: "open",
+        coin: "BTC",
+        side: "long",
+        mode: "paper",
+        size: 1,
+        entry_price: 100,
+        take_profit: 200,
+        stop_loss: 50,
+        opened_at: new Date(5 * HOUR).toISOString(),
+      },
+    ]);
+    state.db.failRead("trading_positions", "id, rule_id, coin, mode, status");
+    expect((await runAutotrade(NOW)).entered).toBe(0);
+    expect(state.db.rows("trading_positions")).toHaveLength(1);
+    expect(state.db.rows("trading_rules")[0].last_note).toMatch(/limits could not be read/);
+  });
+
+  it("enters nothing on paper when the paper account cannot be read, since its margin is the check", async () => {
+    seedRule();
+    state.db.failRead("paper_accounts", "*");
+    expect((await runAutotrade(NOW)).entered).toBe(0);
+    expect(state.db.rows("trading_rules")[0].last_note).toMatch(/paper account could not be read/);
+  });
 });
 
 describe("runAutotrade live", () => {

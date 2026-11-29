@@ -477,6 +477,38 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Every dropdown draws the same chevron: 12px in from its right edge, as its
+   text is 12px in from the left, in --text-secondary. The platform's own
+   arrow ignores the field's padding and sits wherever the browser puts it —
+   against the border in Chrome — so it is turned off. The chevron is two
+   hairline strokes drawn with hard stops, so its colour stays the token and
+   is never a second copy of it in an SVG. A solid fill is still the field's
+   own background colour, which is why a field sets `background-color`, never
+   the `background` shorthand that would wipe this. Unlayered, so a padding
+   utility cannot pull the text back under the chevron. */
+select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 32px;
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent calc(50% - 0.9px),
+      var(--text-secondary) calc(50% - 0.4px) calc(50% + 0.4px),
+      transparent calc(50% + 0.9px)
+    ),
+    linear-gradient(
+      -45deg,
+      transparent calc(50% - 0.9px),
+      var(--text-secondary) calc(50% - 0.4px) calc(50% + 0.4px),
+      transparent calc(50% + 0.9px)
+    );
+  background-size: 5px 5px;
+  background-position:
+    right 17px center,
+    right 12px center;
+  background-repeat: no-repeat;
+}
+
 /* 2.2 Every number that can change is tabular. */
 table,
 input,
@@ -893,7 +925,7 @@ td {
 .graphite-field {
   border: 1px solid color-mix(in srgb, var(--stone) 18%, transparent);
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  background-color: color-mix(in srgb, var(--ink) 42%, transparent);
   color: var(--text-primary);
   transition: border-color var(--dur-fast) var(--ease);
 }
@@ -1321,7 +1353,8 @@ td {
   .activity-row a {
     min-height: 40px;
   }
-  .watch-row > button:last-child {
+  .watch-row > button:last-child,
+  .watch-columns > :last-child {
     min-width: 40px;
   }
 }

@@ -404,6 +404,15 @@ function collides(a: Row, b: Row): boolean {
   return false;
 }
 
+/** A query that answers `error` however it is chained: every method returns it, and awaiting it resolves the failure. */
+function failingChain(error: { message: string; code?: string }): unknown {
+  const result = { data: null, error };
+  const chain: unknown = new Proxy(() => undefined, {
+    get: (_target, key) => (key === "then" ? (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) : () => chain),
+  });
+  return chain;
+}
+
 export class FakeSupabase {
   readonly tables = new Map<string, Row[]>();
   readonly queries: Array<{ table: string; op: string; filters: number }> = [];
@@ -418,8 +427,28 @@ export class FakeSupabase {
     return this.tables.get(table) ?? [];
   }
 
+  private failingReads: Array<{ table: string; columns: string; error: { message: string; code?: string } }> = [];
+
+  /**
+   * Makes every read of `table` that selects exactly `columns` fail with
+   * `error`, however it is chained after — as a dropped connection or a
+   * timeout does. For testing that a gate refuses what it cannot read.
+   */
+  failRead(table: string, columns: string, error: { message: string; code?: string } = { message: "connection reset" }): void {
+    this.failingReads.push({ table, columns, error });
+  }
+
   from(table: string) {
-    return new Query(this.tables, table, this.queries);
+    const query = new Query(this.tables, table, this.queries);
+    const failures = this.failingReads.filter((entry) => entry.table === table);
+    if (failures.length === 0) return query;
+    const select = query.select.bind(query);
+    return Object.assign(query, {
+      select: (columns?: string, options?: { count?: "exact"; head?: boolean }) => {
+        const failure = failures.find((entry) => entry.columns === (columns ?? "*"));
+        return failure === undefined ? select(columns, options) : (failingChain(failure.error) as Query);
+      },
+    });
   }
 
   async rpc(name: string, args: Record<string, unknown>) {

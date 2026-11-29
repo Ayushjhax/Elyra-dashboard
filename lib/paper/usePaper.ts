@@ -101,6 +101,13 @@ export interface PaperFeed extends State {
   account: PaperAccountView | null;
   /** The account orders go to now. Live until a paper account is switched on. */
   mode: TradingMode;
+  /**
+   * Whether `mode` is the person's choice or only the default. False until
+   * /api/paper has answered for this account, and while its first read is
+   * failing: then `mode` says Live without knowing, and an order surface must
+   * not send a live order on it — the switch may well be on Paper.
+   */
+  known: boolean;
   /** Each returns null on success, otherwise the reason in words. */
   claim: () => Promise<string | null>;
   setMode: (mode: TradingMode) => Promise<string | null>;
@@ -173,6 +180,8 @@ export function usePaper(): PaperFeed {
       signedIn,
       account: paperAccount,
       mode: paperAccount?.active === true ? "paper" : "live",
+      /* A read that answered, even with no paper account (then Live is the truth). */
+      known: data !== null,
       claim,
       setMode,
       resetAccount,

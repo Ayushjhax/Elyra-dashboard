@@ -20,6 +20,11 @@
   overscroll-behavior: contain;
   background: var(--surface-base);
   padding-bottom: 48px;
+  /* 6px of room either side, given back by the margin so the content stays
+     on the shell's edge: a field flush with that edge would otherwise lose
+     the side of its focus ring to this scroll container's clip. */
+  margin-inline: -6px;
+  padding-inline: 6px;
 }
 .research-workspace *,
 .research-dialog * {

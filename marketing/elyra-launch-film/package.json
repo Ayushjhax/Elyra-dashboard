@@ -1,0 +1,30 @@
+{
+  "name": "elyra-launch-film",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Elyra launch film, \"What would change your mind?\": one SOL question from the desktop terminal to a price alert on the Seeker. A Remotion project, isolated from the Next app, the Expo app and the other films.",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "audio": "node audio/score.mjs",
+    "render": "bash scripts/render.sh",
+    "qc": "bash scripts/qc.sh",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.540",
+    "@remotion/cli": "4.0.540",
+    "@remotion/fonts": "4.0.540",
+    "@remotion/media": "4.0.540",
+    "@remotion/renderer": "4.0.540",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.540"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

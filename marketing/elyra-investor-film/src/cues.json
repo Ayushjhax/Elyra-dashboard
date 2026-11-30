@@ -1,0 +1,102 @@
+{
+  "_": "Film frames at 60 fps; 150 BPM, one beat = 24 frames, one bar = 96; 45 bars = 4,320 frames. Read by the picture (src/) and the score (audio/score.mjs).",
+  "cold": [
+    0,
+    24,
+    48,
+    72
+  ],
+  "openWorkspace": 96,
+  "title": 144,
+  "ask": {
+    "layout": 288,
+    "chart": 336,
+    "watchlist": 384,
+    "signals": 408,
+    "send": 444,
+    "firstWords": 486,
+    "done": 524,
+    "punch": 528,
+    "hero": 600,
+    "voice": 648,
+    "attach": 696
+  },
+  "research": {
+    "report": 768,
+    "scorecard": 864,
+    "sentiment": 912,
+    "arbitrage": 960,
+    "insider": 1008,
+    "hero": 1056,
+    "evidence": 1104,
+    "markets": 1152,
+    "stocks": 1200,
+    "paired": 1248,
+    "cluster": 1296
+  },
+  "capital": {
+    "holdings": 1344,
+    "venues": 1392,
+    "activity": 1440,
+    "ci": 1488,
+    "invest": 1560,
+    "swap": 1608,
+    "hero": 1632,
+    "ledger": 1680
+  },
+  "strategy": {
+    "rule": 1728,
+    "library": 1800,
+    "run": 1872,
+    "paper": 1944,
+    "paperClick": 1968,
+    "ticket": 2016,
+    "hero": 2112,
+    "automation": 2160,
+    "copy": 2232
+  },
+  "agents": {
+    "charter": 2304,
+    "limits": 2400,
+    "key": 2472,
+    "rails": 2544,
+    "mandate": 2616,
+    "hero": 2688,
+    "heroBeats": [
+      2688,
+      2712,
+      2736
+    ]
+  },
+  "reach": {
+    "desk": 2880,
+    "calls": 2976,
+    "puzzle": 3024,
+    "league": 3072,
+    "zh": 3120,
+    "telegram": 3168,
+    "referrals": 3192,
+    "events": 3216,
+    "impact": 3240,
+    "edge": 3324,
+    "lowCut": 3348
+  },
+  "mobile": {
+    "reveal": 3360,
+    "chart": 3456,
+    "ask": 3552,
+    "account": 3648,
+    "research": 3696,
+    "alert": 3744,
+    "inbox": 3792,
+    "store": 3840
+  },
+  "close": 4032,
+  "vo": {
+    "07-launch": {
+      "file": "07-launch.mp3",
+      "at": 4050,
+      "liveOnly": true
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "_": "Film frames at 60 fps; 144 BPM, one beat = 25 frames, one bar = 100. Shared by src/ (picture) and audio/score.mjs (score, foley and voice), so every sync point has one value.",
+  "hookClick": 8,
+  "hookCut": 100,
+  "inhaleFrom": 166,
+  "reveal": 200,
+  "typeFrom": 214,
+  "typeTo": 268,
+  "send": 275,
+  "firstWords": 350,
+  "answerDone": 448,
+  "lineFocus": 450,
+  "sourceFocus": 475,
+  "levelFocus": 600,
+  "backtest": 700,
+  "backtestResult": 775,
+  "ticket": 850,
+  "paperClick": 900,
+  "tradeClick": 930,
+  "ticketReady": 962,
+  "portfolio": 1200,
+  "portfolioAccent": 1262,
+  "scout": 1375,
+  "scoutAccent": 1425,
+  "research": 1550,
+  "researchAccent": 1600,
+  "dropFrom": 1687,
+  "matchCut": 1700,
+  "phoneReveal": 1750,
+  "askOnPhone": 1950,
+  "alert": 2200,
+  "alertTap": 2250,
+  "alertDigits": [
+    2362,
+    2366,
+    2370,
+    2374,
+    2378,
+    2382,
+    2386
+  ],
+  "insert1": 2550,
+  "insert2": 2625,
+  "together": 2700,
+  "breathFrom": 2985,
+  "endCard": 3000,
+  "vo": {
+    "01-hook": {
+      "file": "01-hook.mp3",
+      "at": 33
+    },
+    "02-sources-a": {
+      "file": "02-sources.mp3",
+      "at": 240,
+      "from": 0,
+      "to": 1.84
+    },
+    "02-sources-b": {
+      "file": "02-sources.mp3",
+      "at": 405,
+      "from": 1.9,
+      "to": 3.709
+    },
+    "03-paper": {
+      "file": "03-paper.mp3",
+      "at": 800
+    },
+    "04-exposure": {
+      "file": "04-exposure..mp3",
+      "at": 1230
+    },
+    "05-alert": {
+      "file": "05-alert.wav.mp3",
+      "at": 2290
+    },
+    "06-your-call": {
+      "file": "06-your-call.mp3",
+      "at": 2750
+    },
+    "07-launch": {
+      "file": "07-launch.mp3",
+      "at": 3033,
+      "liveOnly": true
+    }
+  }
+}

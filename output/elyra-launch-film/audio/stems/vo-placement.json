@@ -1,0 +1,90 @@
+[
+  {
+    "id": "01-hook",
+    "file": "01-hook.mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 33,
+    "seconds": 0.55,
+    "lengthS": 1.646
+  },
+  {
+    "id": "02-sources-a",
+    "file": "02-sources.mp3",
+    "slice": [
+      0,
+      1.84
+    ],
+    "at": 240,
+    "seconds": 4,
+    "lengthS": 1.84
+  },
+  {
+    "id": "02-sources-b",
+    "file": "02-sources.mp3",
+    "slice": [
+      1.9,
+      3.709
+    ],
+    "at": 405,
+    "seconds": 6.75,
+    "lengthS": 1.809
+  },
+  {
+    "id": "03-paper",
+    "file": "03-paper.mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 800,
+    "seconds": 13.333,
+    "lengthS": 1.959
+  },
+  {
+    "id": "04-exposure",
+    "file": "04-exposure..mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 1230,
+    "seconds": 20.5,
+    "lengthS": 1.959
+  },
+  {
+    "id": "05-alert",
+    "file": "05-alert.wav.mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 2290,
+    "seconds": 38.167,
+    "lengthS": 2.769
+  },
+  {
+    "id": "06-your-call",
+    "file": "06-your-call.mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 2750,
+    "seconds": 45.833,
+    "lengthS": 1.411
+  },
+  {
+    "id": "07-launch",
+    "file": "07-launch.mp3",
+    "slice": [
+      0,
+      null
+    ],
+    "at": 3033,
+    "seconds": 50.55,
+    "lengthS": 3.396
+  }
+]

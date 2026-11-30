@@ -1,0 +1,35 @@
+{
+  "chartFrame": {
+    "x": 357,
+    "y": 328.5,
+    "width": 1162,
+    "height": 560
+  },
+  "crosshair": {
+    "from": {
+      "x": 1054.1999999999998,
+      "y": 541.3
+    },
+    "to": {
+      "x": 1385.3700000000001,
+      "y": 650.5
+    },
+    "N": 176,
+    "CLICK": 16,
+    "MOVE_FROM": 30,
+    "MOVE_TO": 124
+  },
+  "composerClip": {
+    "x": 1333,
+    "y": 697.5,
+    "width": 570,
+    "height": 350
+  },
+  "composerForm": {
+    "x": 1553,
+    "y": 957.5,
+    "width": 330,
+    "height": 50
+  },
+  "burstFrames": 36
+}

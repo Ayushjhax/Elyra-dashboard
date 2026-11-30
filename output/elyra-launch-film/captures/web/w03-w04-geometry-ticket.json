@@ -1,0 +1,17 @@
+{
+  "modeBefore": "paper",
+  "switch": {
+    "x": 1299,
+    "y": 14,
+    "w": 152,
+    "h": 36
+  },
+  "ticket": {
+    "x": 720,
+    "y": 148,
+    "w": 480,
+    "h": 784
+  },
+  "ticketText": "Trade SOL\n$70.2529\n\nOpen a long or a short on Hyperliquid from the chart, with its take-profit and stop-loss, and manage what is open.\n\nPaper account\n$99,997.50\nPaper account\nLive account\nLong\nShort\nMarket\nLimit\nOrder size ($)\nLeverage\n1×\n2×\n3×\n4×\n5×\nTake-profit (%)\nStop-loss (%)\nEstimated fill\n$70.3316\nTaker fee (0.045%)\n$0.05\nQuantity\n1.42184 SOL\nMargin at 2×\n$50.00\nEst. take-profit\n$73.1449\nEst. stop-loss\n$68.9250\n\nOrder size is the position's full value; the margin is what it holds from your account. Paper fills at Hyperliquid's mid, moved 5 bps against you.\n\nLiquidity\nSpread 0.1 bps\n\nIsolated margin, held to Elyra's limits and your account's. Leverage magnifies losses; a stop can fill past its price in a fast market.\n\nOpen paper long",
+  "modeAfter": "paper"
+}

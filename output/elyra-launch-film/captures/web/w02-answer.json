@@ -1,0 +1,106 @@
+{
+  "question": {
+    "x": 1437,
+    "y": 278.5,
+    "w": 446,
+    "h": 98
+  },
+  "clip": {
+    "x": 1412,
+    "y": 158,
+    "width": 496,
+    "height": 914
+  },
+  "firstTextSeconds": 13.878,
+  "text": "Figures for Strategy, SOL as of 2026-11-30 19:37 UTC:\n\n- Price (Pyth): $70.29, 24h change -2.52% (Binance stats), 24h range $69.74–$72.39. Mark price $70.35.\n- 4H: window $68.21→$70.36 (+3.15% over 10 days) but last candle closed down from $71.55 high; RSI14 44.4 (neutral-soft), SMA20 71.24 / SMA50 71.06 — price now sitting just under both. ATR14 1.40. Volume ratio to 20-avg: 0.74 (below average).\n- 1D: 30-day window open $95.54 → close $70.36, -26.4% over the month. RSI14 32.1 (approaching oversold). Range high $98.14 (Nov 4), range low $64.87 (Nov 21). Volume ratio 0.49 (well below average — today's move is on light volume).\n- Funding (Binance, 8h interval): current +0.01%, mean 0.0032% over 24h, 1 consecutive negative settlement reversing to positive. Not elevated.\n- Open interest (Binance): 7.68M SOL ($539.0M notional), +0.98% over 24h — small increase alongside the price drop.\n- Sentiment score 45 (\"leaning bearish\"): Fear & Greed Index 19 (Extreme Fear, alternative.me), Hyperliquid perp funding +10.95% APR (longs paying shorts — Hyperliquid), SOL -2.50% today vs market median -2.21% (slight underperformance). Hyperliquid OI $282.8M, market breadth 70% leaning long but only 19% of coins up today.\n\nChart level candidates from data: range low $64.87 (Nov 21) as downside reference; 4H SMA20/50 cluster ~$71.1-71.2 as immediate overhead resistance now lost intraday.\n\nNo data gaps encountered; all sources returned live (not cached).",
+  "paragraphs": [
+    {
+      "text": "Figures for Strategy, SOL as of 2026-11-30 19:37 UTC:",
+      "start": 0,
+      "rows": []
+    },
+    {
+      "text": "",
+      "start": 54,
+      "rows": []
+    },
+    {
+      "text": "- Price (Pyth): $70.29, 24h change -2.52% (Binance stats), 24h range $69.74–$72.39. Mark price $70.35.",
+      "start": 55,
+      "rows": []
+    },
+    {
+      "text": "- 4H: window $68.21→$70.36 (+3.15% over 10 days) but last candle closed down from $71.55 high; RSI14 44.4 (neutral-soft), SMA20 71.24 / SMA50 71.06 — price now sitting just under both. ATR14 1.40. Volume ratio to 20-avg: 0.74 (below average).",
+      "start": 158,
+      "rows": []
+    },
+    {
+      "text": "- 1D: 30-day window open $95.54 → close $70.36, -26.4% over the month. RSI14 32.1 (approaching oversold). Range high $98.14 (Nov 4), range low $64.87 (Nov 21). Volume ratio 0.49 (well below average — today's move is on light volume).",
+      "start": 401,
+      "rows": []
+    },
+    {
+      "text": "- Funding (Binance, 8h interval): current +0.01%, mean 0.0032% over 24h, 1 consecutive negative settlement reversing to positive. Not elevated.",
+      "start": 635,
+      "rows": []
+    },
+    {
+      "text": "- Open interest (Binance): 7.68M SOL ($539.0M notional), +0.98% over 24h — small increase alongside the price drop.",
+      "start": 779,
+      "rows": []
+    },
+    {
+      "text": "- Sentiment score 45 (\"leaning bearish\"): Fear & Greed Index 19 (Extreme Fear, alternative.me), Hyperliquid perp funding +10.95% APR (longs paying shorts — Hyperliquid), SOL -2.50% today vs market median -2.21% (slight underperformance). Hyperliquid OI $282.8M, market breadth 70% leaning long but only 19% of coins up today.",
+      "start": 895,
+      "rows": []
+    },
+    {
+      "text": "",
+      "start": 1221,
+      "rows": []
+    },
+    {
+      "text": "Chart level candidates from data: range low $64.87 (Nov 21) as downside reference; 4H SMA20/50 cluster ~$71.1-71.2 as immediate overhead resistance now lost intraday.",
+      "start": 1222,
+      "rows": []
+    },
+    {
+      "text": "",
+      "start": 1389,
+      "rows": []
+    },
+    {
+      "text": "No data gaps encountered; all sources returned live (not cached).",
+      "start": 1390,
+      "rows": []
+    }
+  ],
+  "sources": {
+    "text": "Sources · Pyth · Binance · Alternative.me · Hyperliquid",
+    "rect": {
+      "x": 1451,
+      "y": 916.5,
+      "w": 420,
+      "h": 16
+    }
+  },
+  "bubble": {
+    "x": 1437,
+    "y": 388.5,
+    "w": 446,
+    "h": 590
+  },
+  "panel": {
+    "x": 1420,
+    "y": 166.5,
+    "w": 480,
+    "h": 898
+  },
+  "chart": {
+    "x": 331,
+    "y": 328.5,
+    "w": 1072,
+    "h": 560
+  },
+  "at": "2026-11-30T19:37:46.737Z"
+}

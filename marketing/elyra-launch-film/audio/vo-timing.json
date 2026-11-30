@@ -1,0 +1,11 @@
+{
+  "_": "Where the speech sits inside each placed clip (seconds from the clip's first sample), measured with whisper.cpp small.en word times and ffmpeg silencedetect on the supplied MP3s. The caption text is the brief's script; the reads match it word for word.",
+  "01-hook": { "speech": [0.13, 1.52], "text": "What would change your mind?" },
+  "02-sources-a": { "speech": [0.07, 1.65], "text": "Ask what moved SOL." },
+  "02-sources-b": { "speech": [0.13, 1.57], "text": "Then check the sources." },
+  "03-paper": { "speech": [0.08, 1.81], "text": "Test an idea on paper." },
+  "04-exposure": { "speech": [0.07, 1.62], "text": "See where you’re exposed." },
+  "05-alert": { "speech": [0.14, 2.5], "text": "Set an alert at the price you care about." },
+  "06-your-call": { "speech": [0.07, 1.07], "text": "Make your own call." },
+  "07-launch": { "speech": [0.08, 3.18], "text": "Elyra. Live on the Solana dApp Store." }
+}

@@ -1,11 +1,6 @@
 {
   "_": "Film frames at 60 fps; 150 BPM, one beat = 24 frames, one bar = 96; 45 bars = 4,320 frames. Read by the picture (src/) and the score (audio/score.mjs).",
-  "cold": [
-    0,
-    24,
-    48,
-    72
-  ],
+  "cold": [0, 24, 48, 72],
   "openWorkspace": 96,
   "title": 144,
   "ask": {
@@ -17,6 +12,7 @@
     "firstWords": 486,
     "done": 524,
     "punch": 528,
+    "heroPush": 576,
     "hero": 600,
     "voice": 648,
     "attach": 696
@@ -29,8 +25,9 @@
     "insider": 1008,
     "hero": 1056,
     "evidence": 1104,
-    "markets": 1152,
-    "stocks": 1200,
+    "scout": 1152,
+    "markets": 1200,
+    "stocks": 1224,
     "paired": 1248,
     "cluster": 1296
   },
@@ -39,8 +36,8 @@
     "venues": 1392,
     "activity": 1440,
     "ci": 1488,
-    "invest": 1560,
-    "swap": 1608,
+    "invest": 1536,
+    "swap": 1584,
     "hero": 1632,
     "ledger": 1680
   },
@@ -52,21 +49,19 @@
     "paperClick": 1968,
     "ticket": 2016,
     "hero": 2112,
-    "automation": 2160,
+    "automation": 2184,
     "copy": 2232
   },
   "agents": {
     "charter": 2304,
-    "limits": 2400,
-    "key": 2472,
-    "rails": 2544,
-    "mandate": 2616,
+    "limits": 2352,
+    "key": 2400,
+    "rails": 2472,
+    "mandate": 2544,
+    "review": 2616,
     "hero": 2688,
-    "heroBeats": [
-      2688,
-      2712,
-      2736
-    ]
+    "heroBeats": [2688, 2712, 2736],
+    "sign": 2784
   },
   "reach": {
     "desk": 2880,
@@ -87,8 +82,9 @@
     "ask": 3552,
     "account": 3648,
     "research": 3696,
-    "alert": 3744,
-    "inbox": 3792,
+    "wallet": 3744,
+    "alert": 3768,
+    "inbox": 3816,
     "store": 3840
   },
   "close": 4032,

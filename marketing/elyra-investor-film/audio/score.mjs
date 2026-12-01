@@ -636,7 +636,7 @@ tick(CUE.ask.voice, 0.45, 1.1, -0.2); tap(CUE.ask.attach, 0.5, 1.05, 0.2);
 
 // Research: cuts on the phrase, the report's scorecard, the source snap (punctuation 2)
 for (const f of [CUE.research.report, CUE.research.markets]) { whip(f, 0.45, f === CUE.research.report ? 1 : -1); thunk(f + 2, 0.34); }
-for (const f of [CUE.research.scorecard, CUE.research.sentiment, CUE.research.arbitrage, CUE.research.insider, CUE.research.stocks, CUE.research.paired, CUE.research.cluster]) tick(f, 0.4, 1.2 + (f % 5) * 0.03, (f % 3 - 1) * 0.3);
+for (const f of [CUE.research.scorecard, CUE.research.sentiment, CUE.research.arbitrage, CUE.research.insider, CUE.research.scout, CUE.research.stocks, CUE.research.paired, CUE.research.cluster]) tick(f, 0.4, 1.2 + (f % 5) * 0.03, (f % 3 - 1) * 0.3);
 sweep(CUE.research.hero - 8, CUE.research.hero + 8, { from: 5200, to: 1100, vel: 0.26, panFrom: 0.6, panTo: -0.6, shape: "arc" });
 click(CUE.research.evidence, 1.0, { pitch: 1.25 }); // the source snap
 bell(fr(CUE.research.evidence), 79, 0.5, { pan: 0.15, decay: 1.1, rev: 0.32 });
@@ -661,7 +661,7 @@ sweep(CUE.strategy.hero, CUE.strategy.hero + 40, { from: 1200, to: 6000, vel: 0.
 for (const f of [CUE.strategy.automation, CUE.strategy.copy]) { whip(f, 0.42, f === CUE.strategy.copy ? -1 : 1); thunk(f + 2, 0.32); }
 
 // Funds and agents: cuts; the three-hit fill on Mandate, Limit, Review (punctuation 5)
-for (const f of [CUE.agents.charter, CUE.agents.limits, CUE.agents.key, CUE.agents.rails, CUE.agents.mandate]) { tick(f, 0.42, 1.2, 0.2); thunk(f + 2, 0.3); }
+for (const f of [CUE.agents.charter, CUE.agents.limits, CUE.agents.key, CUE.agents.rails, CUE.agents.mandate, CUE.agents.review]) { tick(f, 0.42, 1.2, 0.2); thunk(f + 2, 0.3); }
 CUE.agents.heroBeats.forEach((f, i) => {
   snare(fr(f), 0.95, { tail: 0.09, rev: 0.16 });
   metal(fr(f), 0.9, { f: [2650, 3100, 3500][i], pan: [-0.4, 0, 0.4][i], decay: 0.03 });
@@ -693,7 +693,7 @@ noiseBurst(REVEAL, 1.2, 0.26, 3600, STEMS.fx, 0.6);
 bell(REVEAL, 86, 0.75, { pan: 0, decay: 1.6, rev: 0.4 });
 sweep(CUE.mobile.reveal - 2, CUE.mobile.reveal + 40, { from: 7000, to: 500, vel: 0.3, panFrom: 0.6, panTo: -0.4, q: 1.1, shape: "decay", rev: 0.3 });
 thunk(CUE.mobile.reveal + 3, 1.0, { f: 82, decay: 0.07, len: 0.22, stem: STEMS.fx }); // the hardware
-for (const f of [CUE.mobile.chart, CUE.mobile.ask, CUE.mobile.account, CUE.mobile.research, CUE.mobile.alert, CUE.mobile.inbox, CUE.mobile.store]) { tap(f, 0.75, 1.0 + (f % 4) * 0.04, (f % 3 - 1) * 0.2); }
+for (const f of [CUE.mobile.chart, CUE.mobile.ask, CUE.mobile.account, CUE.mobile.research, CUE.mobile.wallet, CUE.mobile.alert, CUE.mobile.inbox, CUE.mobile.store]) { tap(f, 0.75, 1.0 + (f % 4) * 0.04, (f % 3 - 1) * 0.2); }
 bell(fr(CUE.mobile.store), 81, 0.5, { pan: 0.1, decay: 1.4, rev: 0.4 });
 
 /* ---- bars 42–44 · the close: the Elyra signature and D major ---- */

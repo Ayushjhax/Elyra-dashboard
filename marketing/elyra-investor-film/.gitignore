@@ -1,2 +1,4 @@
 node_modules/
 out/
+# derived from the takes by scripts/prepare-captures.sh; the originals are delivered in output/elyra-investor-film/captures
+public/captures/

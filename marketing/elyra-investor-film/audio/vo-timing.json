@@ -1,0 +1,4 @@
+{
+  "_": "Speech inside each voice clip (seconds from the clip start), measured with whisper.cpp on the supplied MP3; the text is the line as recorded.",
+  "07-launch": { "speech": [0.08, 3.18], "text": "Elyra. Live on the Solana dApp Store." }
+}

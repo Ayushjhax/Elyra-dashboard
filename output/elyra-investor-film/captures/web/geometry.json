@@ -1,0 +1,358 @@
+{
+  "workspace": {
+    "chart": {
+      "x": 331,
+      "y": 329,
+      "w": 1072,
+      "h": 560
+    },
+    "watchlist": {
+      "x": 93,
+      "y": 174,
+      "w": 128,
+      "h": 36
+    },
+    "signals": {
+      "x": 123,
+      "y": 796,
+      "w": 72,
+      "h": 18
+    },
+    "activity": {
+      "x": 369,
+      "y": 959,
+      "w": 97,
+      "h": 18
+    },
+    "pythFooter": {
+      "x": 489,
+      "y": 900,
+      "w": 198,
+      "h": 16
+    },
+    "focus": {
+      "x": 1773,
+      "y": 101,
+      "w": 110,
+      "h": 32
+    }
+  },
+  "ask": {
+    "clip": {
+      "x": 1412,
+      "y": 158,
+      "width": 496,
+      "height": 914
+    },
+    "sources": null,
+    "answer": [
+      {
+        "text": "Objective Give me a brief on SOL right now.",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Gather the live figures the question depends on for SOL.",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Model-written notes, checked by the next member",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Figures for Strategy (all SOL unless noted):\n\n- Price: $70.69 (Pyth), 24h change -1.61%, 24h range $69.74–$72.34. Binance 24h volume ~$128.8M. Source: get_market_snapshot, fetchedAt 20:59:24 UTC.\n- Daily trend: 30-candle window (2026-11-01 to 11-30) close $70.78 vs open $95.54, -25.9%. Daily RSI14 3",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Review Research's figures, then lay out the scenarios and risks against the saved rules.",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Model-written notes, checked by the next member",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Brief on SOL (figures from Research, fetched ~20:59 UTC):\n\n- Price $70.69, -1.61% over 24h, range $69.74-$72.34 (Pyth/Binance). That's a narrow range — no sharp directional move today, more drift within a down-trending daily structure.\n- Daily trend is firmly down: $95.54 → $70.78 over the last 30 s",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "Nothing to execute: the question does not ask to move capital.",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "All 29 figures in the answer trace to a tool result or your account.",
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0
+      },
+      {
+        "text": "SOL at $70.69 (Pyth), down 1.61% over 24h, range $69.74–$72.34 — this is incremental drift inside a longer decline, not a fresh catalyst. Nothing in the data points to a specific news-driven move; the figures describe continued weak positioning.\n\n- **Multi-week downtrend intact**: daily close $70.78",
+        "x": 1451,
+        "y": 420.5,
+        "w": 420,
+        "h": 486
+      },
+      {
+        "text": "Sources · Pyth · Binance · Alternative.me · Hyperliquid",
+        "x": 1451,
+        "y": 914.5,
+        "w": 420,
+        "h": 16
+      }
+    ],
+    "pythFooter": {
+      "x": 494,
+      "y": 900,
+      "w": 197,
+      "h": 16
+    }
+  },
+  "attach": {
+    "composer": {
+      "x": 1437,
+      "y": 924,
+      "w": 446,
+      "h": 100
+    },
+    "panel": {
+      "x": 1420,
+      "y": 167,
+      "w": 480,
+      "h": 898
+    }
+  },
+  "strategy": {
+    "before": "ema",
+    "options": [
+      "Price",
+      "SMA",
+      "EMA",
+      "RSI",
+      "MACD",
+      "Bollinger band",
+      "Donchian channel",
+      "ATR %",
+      "% change",
+      "Stochastic %K",
+      "Volume",
+      "Average volume"
+    ],
+    "rules": {
+      "x": 101,
+      "y": 341,
+      "w": 366,
+      "h": 1044
+    }
+  },
+  "funds": {
+    "drawdown": {
+      "x": 114,
+      "y": 647,
+      "w": 164,
+      "h": 16
+    },
+    "launch": {
+      "x": 289,
+      "y": 1018,
+      "w": 178,
+      "h": 34
+    }
+  },
+  "referrals": {
+    "code": {
+      "x": 488,
+      "y": 384,
+      "w": 1,
+      "h": 1
+    },
+    "codeLine": {
+      "x": 257,
+      "y": 501,
+      "w": 820,
+      "h": 32
+    },
+    "text": "Referrals\n\nA little better, together.\n\nHow it works\nTotal points\n0\nReferrals\n0\n0 activated\nActivation rate\n—\nBonus earned\n0 pts\n\nYOUR INVITE\n\nShare Elyra with a friend\n\nEarn 100 points when they activate.\n\ngetelyra.xyz/r/DABKRCG\n(https://getelyra.xyz/r/DABKRCG)\nCopy link\nShare\n\nYour referral code:\nDABKRCG\n\nACTIVATION POOL\n\nYour next milestone\n\n0\n/ 5\nactivations\n\n5 activations to your next bonus.\n\nNext bonus\n\n+500 pts\n\nYour pool restarts after each bonus.\n\nHow it works\n01\nShare your link\nSend your invite to a friend.\n02\nThey join\nThey create an account through your link.\n03\nThey activate\nConnect a wallet and hold at least $10.\n04\nYou earn\n100 points per activation, plus pool bonuses.\n\nEach pool of 5 activations adds 500 bonus points, and the pool repeats.\n\nYour referrals\n\nFollow each invite"
+  },
+  "rule": {
+    "field": {
+      "x": 290,
+      "y": 719,
+      "w": 147,
+      "h": 34
+    },
+    "rules": {
+      "x": 101,
+      "y": 341,
+      "w": 366,
+      "h": 1044
+    },
+    "before": "20",
+    "after": "9",
+    "words": "Strategy name\nTimeframe\n15m\n1h\n4h\n1d\nStrategy idea (optional)\nBuy when\nAll must hold\nAny one is enough\nCONDITION 1\nIndicator\nPrice\nSMA\nEMA\nRSI\nMACD\nBollinger band\nDonchian channel\nATR %\n% change\nStochastic %K\nVolume\nAverage volume\nNumber\nPeriod (bars)\nComparison\ncrosses above\ncrosses below\nis above\nis below\nCompare with\nPrice\nSMA\nEMA\nRSI\nMACD\nBollinger band\nDonchian channel\nATR %\n% change\nStochastic %K\nVolume\nAverage volume\nNumber\nPeriod (bars)\nAdd condition\nSell when\nExit conditions\nAll must hold\nAny one is enough\nCONDITION 1\nIndicator\nPrice\nSMA\nEMA\nRSI\nMACD\nBollinger band\nDonchian channel\nATR %\n% change\nStochastic %K\nVolume\nAverage volume\nNumber\nPeriod (bars)\nComparison\ncrosses above\ncrosses below\nis above\nis below\nCompare with\nPrice\nSMA\nEMA\nRSI\nMACD\nBollinger band\nDonchian channel\nATR %\n% change\nStochastic %K\nVolume\nAverage volume\nNumber\nPeriod (bars)\nAdd condition"
+  },
+  "layouts": {
+    "menu": {
+      "x": 61,
+      "y": 589,
+      "w": 240,
+      "h": 431
+    }
+  },
+  "scout": {
+    "claims": {
+      "x": 114,
+      "y": 975,
+      "w": 340,
+      "h": 1289
+    },
+    "panel": {
+      "x": 101,
+      "y": 315,
+      "w": 366,
+      "h": 2177
+    },
+    "text": "CLAIMS, STRONGEST EVIDENCE FIRST\nREPORTED\nSOL\nBullish\n\nSolana target slot times fell to 200 milliseconds on October 9.\n\n“On October 9, target slot times fell to 200 milliseconds, half the original 400.”\n\nA newsroom states it as fact.\n\nREPORTED\nSOL\nBullish\n\nAlpenglow went live on Solana mainnet on October 21 to target finality of about 150 milliseconds.\n\n“On October 21, Alpenglow went live on mainnet, replacing TowerBFT consensus with a protocol that targets finality of ~150 milliseconds.”\n\nA newsroom states it as fact.\n\nREPORTED\nSOL\nBullish\n\nJ.P. Morgan Asset Management brought two tokenized money market funds to Solana.\n\n“J.P. Morgan Asset Management brought two tokenized money market funds to Solana through its Morgan Money platform.”\n\nA newsroom states it as fact.\n\nREPORTED\nSOL\nBullish\n\nReal-world asset value on Solana reached a record five billion dollars.\n\n“RWA value on Solana reached a record $5 billion.”\n\nA newsroom states it as fact.\n\nREPORTED\nSOL\nBullish\n\nBNY expanded EU digital asset custody to include SOL.\n\n“BNY expanded digital asset custody in the European Union, including SOL, through its MiCA-registered European banking entity.”\n\nA newsroom states it as fact.\n\nREPORTED\nSOL\nBullish\n\nThe Pando Solana ETF began trading in Hong Kong on October 13 under code 2831.\n\n“In Hong Kong, the Pando Solana ETF began trading on October 13 under stock code 2831.”\n\nA newsroom states it as fact.\n\nNo listing of SOL in the last 21 days of announcements from Bybit, OKX.\n\nREPORTED\nBu"
+  },
+  "source": {
+    "quote": {
+      "x": 632,
+      "y": 788,
+      "w": 656,
+      "h": 130
+    }
+  },
+  "swap": {
+    "dialog": {
+      "x": 740,
+      "y": 282,
+      "w": 440,
+      "h": 517
+    },
+    "text": "SWAP\n\nSwap one token for another, routed by Jupiter and signed in your browser.\n\nSOL\nJUP\nJITOSOL\nJLP\nCBBTC\nBONK\nWIF\nPOPCAT\nPENGU\nFARTCOIN\nTRUMP\nMEW\nBOME\nMOODENG\nGOAT\nPNUT\nUSELESS\nUSDC\nUSDT\nUSDY\nSYRUPUSDC\nXAUT\nPAXG\nGLDX\nGLDON\nIAUON\nTSLAX\nNVDAX\nAAPLX\nMSFTX\nGOOGLX\nAMZNX\nMETAX\nCOINX\nMSTRX\nNVDAON\nMSFTON\nGOOGLON\nMETAON\nAMZNON\nAAPLON\nTSLAON\nAVGOON\nTSMON\nAMDON\nPLTRON\nKOON\nPGON\nJNJON\nXOMON\nVZON\nSPYX\nQQQX\nQQQON\nIVVON\nVTION\nEFAON\nIEMGON\nSGOVON\nIEFON\nTLTON\nTIPON\nAGGON\nAAPL\nABNB\nAMC\nAMD\nAMZN\nANT\nARM\nAVGO\nBA\nBABA\nBB\nBE\nBLK\nBOT\nBROS\nBULL\nCBRS\nCHWY\nCMG\nCOPX\nCOST\nCRWV\nCYPH\nDELL\nDJT\nDKNG\nDNUT\nDRAM\nEWY\nEWZ\nFLWS\nFLY\nFWDI\nGOOGL\nGPRO\nGRND\nHIMS\nHOOD\nHTZ\nIBM\nINTC\nIONQ\nIREN\nJNJ\nLLY\nLMT\nLULU\nLUV\nMETA\nMGM\nMNST\nMRNA\nMRVL\nMSFT\nMSTR\nMU\nNBIS\nNFLX\nNKE\nNOK\nNVDA\nOPNW\nPFE\nPTN\nPUSA\nQQQ\nQUBT\nRACE\nRBLX\nRDDT\nRIOT\nRIVN\nRKLB\nRUM\n"
+  },
+  "agentkey": {
+    "card": {
+      "x": 101,
+      "y": 679,
+      "w": 366,
+      "h": 1242
+    }
+  },
+  "agents": {
+    "form": null
+  },
+  "voice": {
+    "panel": {
+      "x": 1420,
+      "y": 167,
+      "w": 480,
+      "h": 898
+    }
+  },
+  "design": {
+    "risk": {
+      "x": 101,
+      "y": 459,
+      "w": 366,
+      "h": 359
+    },
+    "words": "Risk limits\nStop-loss\n%\nTake-profit\n%\nTime limit\nbars\n\nLeave a limit blank to skip it. Stops and targets are measured from the fill and checked within each bar.\n\nRULES IN WORDS\nBuy\nAt the next bar's open when EMA(9) crosses above EMA(50).\nSell\nAt the first of: the next bar's open after EMA(20) crosses below EMA(50); a stop 5% below the fill, inside the bar that reaches it.",
+    "run": {
+      "x": 118,
+      "y": 948,
+      "w": 116,
+      "h": 34
+    },
+    "result": {
+      "x": 118,
+      "y": 396,
+      "w": 332,
+      "h": 630
+    },
+    "resultText": "BTC · 4h · last 365 days\n-10.3%\nEquity, from $10,000\n01 Dec 08:00\n01 Dec 00:00\nReturn\n-10.3%\nBuy and hold\n-30.3%\nMax drawdown\n26.3%\nSharpe\n-0.26\nTrades\n23\nWin rate\n30%\nProfit factor\n0.77\nTime in market\n51%\nRecent trades (23)\n\nHypothetical: Binance spot history, long only, signals acted on at the next bar's open, 0.1% fees and 0.1% slippage each way, stops and targets inside the bar. Past results do not predict future ones."
+  },
+  "scoutClaim": {
+    "quote": {
+      "x": 114,
+      "y": 556,
+      "w": 340,
+      "h": 32
+    },
+    "claim": {
+      "x": 114,
+      "y": 484,
+      "w": 340,
+      "h": 139
+    },
+    "grade": {
+      "x": 114,
+      "y": 484,
+      "w": 88,
+      "h": 24
+    },
+    "text": "REPORTED\nSOL\nBullish\n\nSolana target slot times fell to 200 milliseconds on October 9.\n\n“On October 9, target slot times fell to 200 milliseconds, half the original 400.”\n\nA newsroom states it as fact."
+  },
+  "agentsActivity": {
+    "heading": {
+      "x": 146,
+      "y": 1039,
+      "w": 304,
+      "h": 22
+    },
+    "text": ""
+  },
+  "report": {
+    "text": "Research\n\nFilings, markets, signals and event intelligence.\n\nReports\nBacktests\nPrediction markets\nMarket recap\nSignals\nInsider watch\nArbitrage\nSentiment\nYield\nUnlocks\nYour reports\nNVIDIA CORP\nCreated 1 Dec 2026, 06:13 UTC\nDownload PDF\nEarnings scorecard\nRevenue\n$96.22B · +105.9%\nGross profit\n$72.14B · +113.1%\nOperating income\n$63.73B · +124.1%\nNet income\n$59.69B · +125.9%\nDiluted EPS (GAAP)\n$2.46 · +127.8%\nMargins\nGross margin\n75.0% · +2.6 pts\nOperating margin\n66.2% · +5.4 pts\nCash flow\nOperating cash flow\n$50.34B · +83.6%\nCapital expenditure\n$1.76B · +43.2%\nFree cash flow\n$48.59B\nOperating cash flow less capital expenditure. FCF has no single authoritative definition.\nBalance sheet\nCash and equivalents\n$22.44B\nTotal assets\n$320.27B\nFiling and announcement\n\nNVIDIA CORP announced these results in an 8-K filed 2026-11-17 under Item 2.02 (Results of Operations and Financial Condition).\n\nThe press release was filed as exhibit EX-99.1.\n\nSources\n\nNVIDIA CORP — 10-Q, filed 2026-08-26 (period ended 2026-07-26) ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, Revenues ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, GrossProfit ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, OperatingIncomeLoss ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, NetIncomeLoss ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, EarningsPerShareDiluted ↗\nSource updated 26 Aug 2026, 00:00 UTC\n\nNVIDIA CORP — 10-Q XBRL, NetCash",
+    "scorecard": {
+      "x": 84,
+      "y": 51,
+      "w": 1816,
+      "h": 129
+    },
+    "heading": {
+      "x": 84,
+      "y": 84,
+      "w": 1816,
+      "h": 22
+    }
+  },
+  "agentsAudit": {
+    "heading": {
+      "x": 146,
+      "y": 753,
+      "w": 304,
+      "h": 22
+    },
+    "section": {
+      "x": 101,
+      "y": 733,
+      "w": 366,
+      "h": 126
+    },
+    "text": "Agent activity\n\nNo activity yet.\n\nEverything an agent asks for — done, declined or refused — is listed here with its outcome and the reason."
+  }
+}

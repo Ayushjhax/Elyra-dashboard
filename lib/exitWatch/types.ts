@@ -14,7 +14,7 @@
 
 /** Where a figure came from, and the link its attribution asks for. */
 export interface SourceRef {
-  provider: "coingecko" | "jupiter" | "solana";
+  provider: "coingecko" | "jupiter" | "solana" | "pyth" | "yahoo";
   name: string;
   url: string;
   /** What exactly was asked, in words — an endpoint, a plan. */
@@ -265,6 +265,44 @@ export interface ExitCheck {
   passing: { percents: number[]; amount: string; amountDecimal: string; shortfallBps: string } | null;
   passingGap: PassingGap | null;
   sources: { reference: SourceRef; pools: SourceRef; quotes: SourceRef; balance: SourceRef | null };
+  /** Set only for a tokenized share on Elyra's verified list (lib/exitWatch/shares.ts). Context: never part of the shortfall. */
+  shares?: ShareReference;
+}
+
+/**
+ * What a tokenized share stands for, beside its exit check. The benchmark
+ * stays CoinGecko's price of the token; everything here is context, and each
+ * part fails alone.
+ */
+export interface ShareReference {
+  issuer: "backed" | "ondo";
+  /** The US share's ticker. */
+  ticker: string;
+  /** Shares per token: the mint's Token-2022 multiplier in force at `readAt`, as the mint states it; "1" when it has none. Null if the mint could not be read. */
+  multiplier: string | null;
+  /** Whether the mint carries a multiplier at all. */
+  scaled: boolean;
+  /** A different multiplier the mint has scheduled, and from when. */
+  next: { multiplier: string; from: string } | null;
+  /** The position in shares, at `multiplier`. */
+  shares: string | null;
+  /** When the mint was read. */
+  readAt: string | null;
+  mintError: { code: string; message: string } | null;
+  /** The share's own price: a separate reference, with its source, time and market session. */
+  share: {
+    priceUsd: string;
+    source: "pyth" | "yahoo";
+    /** The feed read, e.g. Equity.US.NVDA/USD. */
+    feed: string;
+    publishedAt: string;
+    /** "regular", or the session the source reports outside it. */
+    session: string | null;
+    /** The position's shares at this price. */
+    positionUsd: string | null;
+  } | null;
+  shareError: { code: string; message: string } | null;
+  sources: { multiplier: SourceRef; share: SourceRef | null };
 }
 
 /* ---------------------------------------------------------------------------

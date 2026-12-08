@@ -9,8 +9,8 @@ import { useTickerLogos } from "@/lib/market/tickerLogos";
 import { useT } from "@/lib/i18n/client";
 
 /* ---------------------------------------------------------------------------
-   The demo: two verified tokens at fixed, labelled sample sizes, runnable
-   without signing in. Choosing one opens its check; it runs when the person
+   The demo: verified tokens at fixed, labelled sample sizes, runnable
+   without signing in — long-tail crypto and a tokenized Nasdaq share. Choosing one opens its check; it runs when the person
    presses "Run exit check", since every run spends live quotes.
 --------------------------------------------------------------------------- */
 
@@ -32,6 +32,11 @@ export function DemoPresets({ onPick }: { onPick: (sample: ExitSample) => void }
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="type-body-sm font-medium text-text-primary">{sample.symbol}</span>
               <span className="type-label truncate text-text-muted">{sample.name}</span>
+              {sample.share !== undefined && (
+                <span className="type-label truncate text-text-secondary">
+                  {t("A tokenized {ticker} share, listed on {exchange}", { ticker: sample.share.ticker, exchange: sample.share.exchange })}
+                </span>
+              )}
             </span>
             <span className="relative z-10 flex shrink-0 flex-col items-end gap-0.5">
               <span className="type-data-sm text-text-primary">{t("{amount} {unit}", { amount: formatTokenAmount(sample.quantity, 6), unit: sample.symbol })}</span>

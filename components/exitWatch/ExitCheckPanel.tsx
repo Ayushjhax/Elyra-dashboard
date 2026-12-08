@@ -13,6 +13,7 @@ import { History } from "@/components/exitWatch/History";
 import { PoolEvidence } from "@/components/exitWatch/PoolEvidence";
 import { WatchSize } from "@/components/exitWatch/WatchSize";
 import { SellSize } from "@/components/exitWatch/SellSize";
+import { ShareReference } from "@/components/exitWatch/ShareReference";
 import {
   CheckedAt,
   COINGECKO_API_URL,
@@ -245,11 +246,12 @@ export function ExitCheckPanel({
                 <h3 className="type-label text-text-muted">{t("Every tested size")}</h3>
                 <ExitTable steps={check.steps} decimals={check.position.decimals} outputDecimals={check.output.decimals} unit={positionLabel(check.position)} toleranceBps={check.tolerance.bps} masked={masked} />
               </section>
+              <ShareReference check={check} now={now} masked={masked} />
               <SellSize check={check} masked={masked} />
               {selection.kind === "mint" && check.position.kind === "holding" && auth.authenticated && (
                 <WatchSize check={check} mint={selection.mint} now={now} masked={masked} />
               )}
-              <PoolEvidence pools={check.pools} position={check.position} now={now} />
+              <PoolEvidence pools={check.pools} position={check.position} now={now} source={check.sources.pools} />
               <Sources check={check} now={now} />
             </div>
           )}

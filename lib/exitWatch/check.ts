@@ -27,9 +27,14 @@ import type {
   PriceRead,
   ReferenceStatus,
   ScanRow,
+  ShareReference,
   SourceRef,
 } from "@/lib/exitWatch/types";
+import { benchmarkFor, multiplierAt, scaledUiAmountOf, times, tokenizedShareOf } from "@/lib/exitWatch/shares";
 import type { LiquidityEvent, OnchainPool, OnchainTokenData, TokenQuote } from "@/lib/market/coingecko/parse";
+import { pythConfigured, usEquityAssets } from "@/lib/market/pyth/catalog";
+import { pricesForIds } from "@/lib/market/prices";
+import type { MintAccountFacts } from "@/lib/passport/derive";
 import { readMint } from "@/lib/passport/server";
 import {
   CoinGeckoError,
@@ -39,6 +44,7 @@ import {
   coingeckoOnchainTokenData,
   coingeckoTokenPools,
 } from "@/lib/providers/coingecko";
+import { paced, quoteSlots } from "@/lib/exitWatch/pace";
 import { jupiterIndicativeQuote, type IndicativeQuote, type IndicativeQuoteRequest } from "@/lib/providers/jupiter";
 import type { ToolResult } from "@/lib/providers/types";
 import { accountExplorerUrl, txExplorerUrl } from "@/lib/solana/address";
@@ -200,17 +206,108 @@ export interface CheckDeps {
   quote: (request: IndicativeQuoteRequest) => Promise<ToolResult<IndicativeQuote>>;
   source: typeof coingeckoOnchainSource;
   now: () => number;
+  /** A tokenized share's mint account and its share's price. Absent, no share reference is read. */
+  shares?: ShareDeps;
 }
+
+export interface ShareDeps {
+  mint: (mint: string) => Promise<Pick<MintAccountFacts, "extensions">>;
+  /** The share's price by ticker, or why there is none. */
+  sharePrice: (ticker: string) => Promise<SharePriceRead>;
+}
+
+export type SharePriceRead =
+  | { ok: true; feed: string; priceUsd: string; source: "pyth" | "yahoo"; publishedAt: string; session: string | null }
+  | { ok: false; code: "unconfigured" | "no_feed" | "no_price" | "upstream"; message: string };
 
 export const liveDeps: CheckDeps = {
   aggregate: coingeckoAggregateTokenData,
   tokenData: coingeckoOnchainTokenData,
   pools: coingeckoTokenPools,
   liquidityEvents: coingeckoLiquidityEvents,
-  quote: jupiterIndicativeQuote,
+  /* Paced to Jupiter's window, which the rest of Elyra shares (lib/exitWatch/pace.ts). */
+  quote: paced(jupiterIndicativeQuote, quoteSlots),
   source: coingeckoOnchainSource,
   now: () => Date.now(),
+  shares: { mint: readMint, sharePrice: readSharePrice },
 };
+
+/**
+ * One US share's price: Pyth's US equity feed by its exact name, through the
+ * price of record (lib/market/prices.ts), which hands a feed Pyth's plan
+ * refuses to its Yahoo stand-in. CoinGecko prices tokens, not the shares
+ * behind them, so the share's price comes from here and is labelled so.
+ */
+export async function readSharePrice(ticker: string): Promise<SharePriceRead> {
+  if (!pythConfigured()) return { ok: false, code: "unconfigured", message: "Share prices are not configured on this server." };
+  try {
+    const asset = (await usEquityAssets([ticker])).get(ticker.toUpperCase());
+    if (asset === undefined) return { ok: false, code: "no_feed", message: "No US equity feed is listed for this share." };
+    const row = (await pricesForIds([asset.id]))[0];
+    const price = row === undefined || !Number.isFinite(row.price) || row.price <= 0 ? null : parseDec(String(row.price));
+    const source = row?.source === undefined || row.source === "pyth" ? "pyth" : row.source === "yahoo" ? "yahoo" : null;
+    if (row === undefined || price === null || source === null) return { ok: false, code: "no_price", message: "The share's feed has no price just now." };
+    return { ok: true, feed: asset.pythSymbol, priceUsd: toDecimalString(price), source, publishedAt: row.publishedAt, session: row.marketSession };
+  } catch {
+    return { ok: false, code: "upstream", message: "The share's price could not be read just now." };
+  }
+}
+
+/** Whether a mint is a tokenized share on Elyra's verified list. */
+function isTokenizedShare(mint: string): boolean {
+  return tokenizedShareOf(assetByMint(mint)) !== null;
+}
+
+/**
+ * The share behind a tokenized share's position: shares per token from the
+ * mint (read fresh — the issuer moves the multiplier), and the share's own
+ * price. Each part fails alone; null for any other token.
+ */
+export async function readShareReference(position: ExitPosition, deps: ShareDeps, now: () => number): Promise<ShareReference | null> {
+  const share = tokenizedShareOf(assetByMint(position.mint));
+  if (share === null) return null;
+  const [mint, price] = await Promise.allSettled([deps.mint(position.mint), deps.sharePrice(share.ticker)]);
+  const readAt = new Date(now()).toISOString();
+
+  const basis = mint.status === "fulfilled" ? multiplierAt(scaledUiAmountOf(mint.value.extensions), now()) : null;
+  const shares = basis === null ? null : times(position.amountDecimal, basis.multiplier);
+  const priced = price.status === "fulfilled" ? price.value : ({ ok: false, code: "upstream", message: "The share's price could not be read just now." } as const);
+
+  return {
+    issuer: share.issuer,
+    ticker: share.ticker,
+    multiplier: basis?.multiplier ?? null,
+    scaled: basis?.scaled ?? false,
+    next: basis?.next ?? null,
+    shares,
+    readAt: basis === null ? null : readAt,
+    mintError: basis === null ? { code: "mint_unreadable", message: "The mint could not be read just now, so the shares per token are not shown." } : null,
+    share: priced.ok
+      ? {
+          priceUsd: priced.priceUsd,
+          source: priced.source,
+          feed: priced.feed,
+          publishedAt: priced.publishedAt,
+          session: priced.session,
+          positionUsd: shares === null ? null : times(shares, priced.priceUsd),
+        }
+      : null,
+    shareError: priced.ok ? null : { code: priced.code, message: priced.message },
+    sources: {
+      multiplier: {
+        provider: "solana",
+        name: "Solana RPC",
+        url: "https://solana.com/docs/tokens/extensions/scaled-ui-amount",
+        detail: "The mint account's Token-2022 scaled UI amount multiplier",
+      },
+      share: priced.ok
+        ? priced.source === "yahoo"
+          ? { provider: "yahoo", name: "Yahoo Finance", url: "https://finance.yahoo.com", detail: `Yahoo Finance's quote, standing in for Pyth's ${priced.feed}` }
+          : { provider: "pyth", name: "Pyth", url: "https://www.pyth.network", detail: `Pyth's ${priced.feed} feed` }
+        : null,
+    },
+  };
+}
 
 /** Runs `work` over `items`, at most `limit` at a time, keeping their order. */
 export async function bounded<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
@@ -325,7 +422,7 @@ async function readReferences(mints: readonly string[], deps: CheckDeps, aggrega
     return { chosen: new Map(mints.map((mint) => [mint, null])), usdc: null, reads, failures: [], fetchedAt, error: { code: first.code, message: first.message } };
   }
   return {
-    chosen: new Map(mints.map((mint) => [mint, chooseReading(reads.filter((read) => read.mint === mint))])),
+    chosen: new Map(mints.map((mint) => [mint, chooseReading(reads.filter((read) => read.mint === mint), benchmarkFor(isTokenizedShare(mint)))])),
     usdc: chooseReading(reads.filter((read) => read.mint === USDC_MINT)),
     reads,
     failures,
@@ -458,12 +555,15 @@ export function outcomeOf(result: ToolResult<IndicativeQuote>): QuoteOutcome {
 }
 
 /** Where the benchmark comes from — CoinGecko's attribution, as its guidelines ask. */
-export function referenceSource(deps: Pick<CheckDeps, "source">): SourceRef {
+export function referenceSource(deps: Pick<CheckDeps, "source">, mint: string | null = null): SourceRef {
+  const onchainFirst = mint !== null && isTokenizedShare(mint);
   return {
     provider: "coingecko",
     name: "CoinGecko API",
     url: "https://www.coingecko.com/en/api",
-    detail: `Powered by CoinGecko API: the aggregated price by ${NETWORK} contract address, else the on-chain price (${deps.source().name})`,
+    detail: onchainFirst
+      ? `Powered by CoinGecko API: the token's on-chain price (${deps.source().name}), else the aggregated price by ${NETWORK} contract address`
+      : `Powered by CoinGecko API: the aggregated price by ${NETWORK} contract address, else the on-chain price (${deps.source().name})`,
   };
 }
 
@@ -477,10 +577,11 @@ export async function runExitCheck(
   const sizes = exitSizes(BigInt(position.amount));
   const asked = sizes.filter((size) => size.amount > BigInt(0));
 
-  const [reference, pools, results] = await Promise.all([
+  const [reference, pools, results, shares] = await Promise.all([
     readReference(position.mint, deps),
     readPools(position.mint, deps),
     bounded(asked, QUOTE_CONCURRENCY, (size) => deps.quote({ inputMint: position.mint, outputMint: USDC_MINT, amount: size.amount.toString() })),
+    deps.shares === undefined ? Promise.resolve(null) : readShareReference(position, deps.shares, deps.now).catch(() => null),
   ]);
 
   const outcomes = new Map<string, QuoteOutcome>(asked.map((size, index) => [size.amount.toString(), outcomeOf(results[index] as ToolResult<IndicativeQuote>)]));
@@ -495,7 +596,7 @@ export async function runExitCheck(
 
   const cg = deps.source();
   const sources: ExitCheck["sources"] = {
-    reference: referenceSource(deps),
+    reference: referenceSource(deps, position.mint),
     pools: { provider: "coingecko", name: cg.name, url: cg.url, detail: `${cg.detail}: top pools by token address, ${NETWORK}` },
     quotes: { provider: "jupiter", name: "Jupiter", url: "https://jup.ag", detail: "Swap API v2 order, quote only: no wallet named, nothing signable" },
     balance:
@@ -518,6 +619,7 @@ export async function runExitCheck(
     passing: evaluation.passing,
     passingGap: evaluation.passingGap,
     sources,
+    ...(shares === null ? {} : { shares }),
   };
 }
 

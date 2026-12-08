@@ -6,7 +6,7 @@ import { InfoTip, Tip } from "@/components/shell/RouteDrawer";
 import { COINGECKO_ATTRIBUTION_URL, SourceLine } from "@/components/exitWatch/parts";
 import { EVENT_POOL_LIMIT, recordsLiquidityEvents } from "@/lib/exitWatch/evidence";
 import { formatTokenAmount, shortMint, toNumber, tokenLabelFor } from "@/lib/exitWatch/present";
-import type { ExitPools, ExitPosition, LiquidityEventRef, PoolEvents, PoolRef } from "@/lib/exitWatch/types";
+import type { ExitPools, ExitPosition, LiquidityEventRef, PoolEvents, PoolRef, SourceRef } from "@/lib/exitWatch/types";
 import { formatCompactUsd, formatRelativeTime, formatTimestamp } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -35,12 +35,24 @@ function compactUsd(text: string | null): string | null {
   return value === null ? null : formatCompactUsd(value);
 }
 
-export function PoolEvidence({ pools, position, now }: { pools: ExitPools; position: Pick<ExitPosition, "symbol" | "mint" | "verified" | "decimals">; now: number | null }) {
+export function PoolEvidence({
+  pools,
+  position,
+  now,
+  source = null,
+}: {
+  pools: ExitPools;
+  position: Pick<ExitPosition, "symbol" | "mint" | "verified" | "decimals">;
+  now: number | null;
+  /** Where the pools were read. Without a CoinGecko key they come from GeckoTerminal's public API, and CoinGecko's attribution guide names GeckoTerminal for that. */
+  source?: SourceRef | null;
+}) {
   const t = useT();
   const [all, setAll] = useState(false);
   const events = pools.events ?? [];
   const recorded = pools.pools.filter(recordsLiquidityEvents);
   const shown = all ? pools.pools : pools.pools.slice(0, FIRST_POOLS);
+  const geckoTerminal = source?.name === "GeckoTerminal";
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="pool-evidence-title">
@@ -50,7 +62,7 @@ export function PoolEvidence({ pools, position, now }: { pools: ExitPools; posit
           <InfoTip text={t("The token's top pools as CoinGecko ranks them, with the reserves and trading CoinGecko reports for each. Reserves move with price as well as with deposits and withdrawals.")} />
         </h3>
         {pools.fetchedAt !== null && (
-          <SourceLine name="CoinGecko" href={`https://www.geckoterminal.com/solana/tokens/${position.mint}/pools`} detail={t("top pools")} at={pools.fetchedAt} now={now} />
+          <SourceLine name={geckoTerminal ? "GeckoTerminal" : "CoinGecko"} href={`https://www.geckoterminal.com/solana/tokens/${position.mint}/pools`} detail={t("top pools")} at={pools.fetchedAt} now={now} />
         )}
       </div>
 
@@ -90,8 +102,13 @@ export function PoolEvidence({ pools, position, now }: { pools: ExitPools; posit
       )}
 
       <p className="type-label text-text-muted">
-        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" className="text-text-secondary underline underline-offset-2 hover:text-text-primary">
-          {t("On-chain data by CoinGecko")}
+        <a
+          href={geckoTerminal ? "https://www.geckoterminal.com" : "https://www.coingecko.com/en/api"}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-text-secondary underline underline-offset-2 hover:text-text-primary"
+        >
+          {geckoTerminal ? t("On-chain data provided by GeckoTerminal") : t("On-chain data by CoinGecko")}
         </a>
         {" · "}
         <a href={COINGECKO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">

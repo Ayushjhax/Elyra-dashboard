@@ -3,10 +3,15 @@
 
    Anyone can run an exit check on these without signing in. The quantity is
    ILLUSTRATIVE — nobody's holding — and is always labelled as a sample; the
-   prices, pools and quotes behind it are live. Two tokens from Elyra's
-   verified list (lib/trade.ts, held to it by samples.test.ts), chosen for
-   different depth: WIF trades several times GOAT's daily volume, so the
-   same check shows two different exit curves.
+   prices, pools and quotes behind it are live. Tokens from Elyra's
+   verified list (lib/trade.ts, held to it by engine.test.ts), chosen for
+   different markets: WIF trades several times GOAT's daily volume, so the
+   same check shows two different exit curves; NVDAX is Backed's NVIDIA
+   xStock, a tokenized Nasdaq share, the deepest xStock on Solana when it
+   was chosen (2026-12-08: about $3.9M of pool reserves, and JupiterZ's
+   market makers paying within 0.1% per token for 50 tokens and for 5,000).
+   It is checked the same way, against CoinGecko's on-chain price of the
+   token, with the share behind it shown beside it (lib/exitWatch/shares.ts).
 
    The set is fixed and small on purpose: a public route that quoted any
    mint at any size would be a free quoting service run on Elyra's API keys.
@@ -17,13 +22,23 @@ export interface ExitSample {
   symbol: string;
   name: string;
   mint: string;
-  /** Token units, as an exact decimal string. Illustrative. */
+  /** Token units, as an exact decimal string — the mint's stored units. Illustrative. */
   quantity: string;
+  /** For a tokenized share: the share behind it and the exchange that lists it. */
+  share?: { ticker: string; exchange: string };
 }
 
 export const EXIT_SAMPLES: readonly ExitSample[] = [
   { id: "wif", symbol: "WIF", name: "dogwifhat", mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", quantity: "400000" },
   { id: "goat", symbol: "GOAT", name: "Goatseus Maximus", mint: "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump", quantity: "2500000" },
+  {
+    id: "nvdax",
+    symbol: "NVDAX",
+    name: "NVIDIA xStock",
+    mint: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    quantity: "1000",
+    share: { ticker: "NVDA", exchange: "Nasdaq" },
+  },
 ];
 
 export function sampleById(id: string): ExitSample | null {

@@ -24,6 +24,7 @@ the same pure modules in `lib/` — one source of truth for every rule.
 
 - [At a glance](#at-a-glance)
 - [What's new](#whats-new)
+- [Exit Watch](#exit-watch)
 - [What Elyra will and will not do](#what-elyra-will-and-will-not-do)
 - [Features](#features)
 - [Architecture](#architecture)
@@ -78,10 +79,230 @@ hardening on 26 November. Each is described under [Features](#features).
 | 21 Nov | Trade from the chart · your trading record, with what-ifs, in Ask Elyra · the Daily Briefing (`/briefing`) · copy trading (`/automation/copy`) · Tokenized stocks (`/stocks`) · Simplified Chinese · Research's Arbitrage and Sentiment tabs · saved workspace layouts · voice conversations |
 | 23 Nov | The Strategy lab (`/strategies`): a designer, a library and an AI lab |
 | 25 Nov | Arena leagues · the Desk (`/desk`) · Insider watch · Paper and Live accounts · Scout (`/scout`) · Polymarket scan and baskets |
-| 8 Dec | CoinGecko becomes the price of record — the watchlist, the chart's live line, wallets on every network, portfolio marks, alerts, the events feed, tokenized stocks and the agent — with Pyth as the fallback; every price names its source and time |
 | 26 Nov | Shares and indices priced from Yahoo Finance, and single coins from the exchanges, wherever Pyth's plan refuses a feed; one refused coin no longer blanks every crypto price; a slow Pyth call is asked twice · the Desk and leagues hardened before launch (migrations 0036 and 0037) |
+| 8 Dec | [Exit Watch](#exit-watch) (`/exit-watch`): what leaving a Solana position would cost at every size, with pool evidence, round-trip sizing, saved checks, alerts, a guarded sale and an on-chain receipt (migrations 0038–0041), and a tokenized NVIDIA share as a sample beside the crypto ones · CoinGecko becomes the price of record — the watchlist, the chart's live line, wallets on every network, portfolio marks, alerts, the events feed, tokenized stocks and the agent — with Pyth as the fallback; every price names its source and time |
 
 A 37-second film of the twenty is in `marketing/elyra-update`.
+
+## Exit Watch
+
+**Live:** <https://try.getelyra.xyz/exit-watch>. Signed out, open the
+**Demo** tab and run a sample. You don't need an account and nothing is
+installed.
+
+Exit Watch tells someone holding a Solana token what leaving would cost at
+every size. It asks Jupiter how much USDC it would pay for 10%, 25%, 50%, 75%
+and all of the position. It values each quote with CoinGecko's price for the
+same tokens and draws the shortfall in basis points against a tolerance you
+set. The largest size within tolerance is what you could sell right now at an
+acceptable cost.
+
+![Exit Watch beside the chart, signed out, running the WIF sample](docs/exit-watch/exit-watch-workspace.png)
+
+![An exit check of the GOAT sample: summary, the exit curve and every tested size](docs/exit-watch/exit-watch-check.png)
+
+The two images are crops of live runs on 8 December 2026, at 15:57 and 15:59 UTC. In the
+GOAT sample, the reference value of 2,500,000 GOAT is $25,908.45. Jupiter
+quoted 25,476.57 USDC, worth $25,470.86 at CoinGecko's USDC price. That is
+$437.60 short, or 168.9 bps, which is over a 100 bps tolerance. The largest
+size within tolerance is 25%.
+
+### What it does
+
+The first three work signed out on the live site. The rest need you to sign
+in, and need migrations `0038`–`0041` on the server.
+
+- **Exit check.** Five indicative Jupiter quotes for the position, against
+  CoinGecko's reference value. You get the exit curve, the exact USDC for
+  each size and the largest size within tolerance.
+- **Pool evidence.** CoinGecko's top pools for the token, with reported
+  reserves, volume and buys and sells over 24 hours and the last hour. For
+  PumpSwap and Meteora DAMM v2 pools it also shows the liquidity adds and
+  removes CoinGecko records.
+- **Size a buy.** A round trip before you enter: USDC into the token, then
+  the token back into USDC for exactly what the first quote returned. It
+  shows the gap at each size. Changing the tolerance re-judges the same
+  quotes without asking Jupiter again.
+- **Your wallet** (signed in). Scans the signed-in Solana wallet, including
+  native SOL less a 0.01 SOL reserve. Opens an exit check on any holding.
+  Portfolio's holding rows link here too.
+- **History** (signed in). Saves a check's exact figures and compares two
+  saved checks of the same holding, size by size.
+- **Watch a size** (signed in). Re-checks one size every 15 minutes. It
+  alerts in the website's bell and the app's inbox when that size goes over
+  your limit or loses its route. Telegram and push are opt-in.
+- **Sell a size → Review swap** (signed in). Opens Elyra's existing swap
+  dialog with a fresh Jupiter order for exactly that size. The wallet signs
+  it, and nothing is sent without that signature.
+- **Receipts** (signed in). After a sale is sent, Exit Watch reads the
+  transaction from the chain. It verifies that it is the order Elyra built
+  and that the wallet sent exactly the token amount ordered and received
+  canonical USDC. It sets the CoinGecko benchmark, the quote and the USDC
+  received side by side. The network fee, account deposits and any tip are
+  shown separately.
+
+![Pool evidence and sources for the GOAT sample](docs/exit-watch/exit-watch-pools.png)
+
+![Size a buy: a round trip of 1,000, 10,000 and 50,000 USDC through GOAT](docs/exit-watch/exit-watch-size-a-buy.png)
+
+### The public samples
+
+The Demo tab holds three fixed, illustrative positions of verified tokens:
+400,000 WIF, 2,500,000 GOAT and 1,000 NVDAX, a tokenized NVIDIA share
+(`lib/exitWatch/samples.ts`). Size a buy
+uses 1,000, 10,000 and 50,000 USDC. The quantities are made up, but the
+prices, pools and quotes are live. They are fixed so that the public page
+can't be used to quote any token at any size: any other token needs a
+session.
+
+Samples are rate-limited to six checks a minute per address. Requests for
+the same sample share one result for up to a minute. The result is
+unchanged and carries its own times. Exit Watch also keeps its own quotes within Jupiter's
+per-account rate limit (`lib/exitWatch/pace.ts`), so a busy page waits a few
+seconds instead of failing. Signed out, nothing is saved.
+
+### A tokenized share
+
+NVDAX is Backed's NVIDIA xStock (mint
+`Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh`, on Elyra's swap allowlist),
+the deepest xStock on Solana. It runs through the same check and the same
+screen, with three differences (`lib/exitWatch/shares.ts`):
+
+- **The benchmark is CoinGecko's on-chain price** for a tokenized share
+  (Backed's xStocks and Ondo's tokens), then the aggregate. Every other
+  token keeps the aggregate first. When this sample was added, the
+  aggregate sat 28 bps above the token's own pools, which would have read
+  as a cost of leaving.
+- **Shares per token come from the mint.** The token is Token-2022 with a
+  scaled UI amount: the issuer raises a multiplier as dividends are
+  reinvested. CoinGecko's price and Jupiter's quotes are both per stored
+  token, so the exit's figures need no adjustment. The multiplier only
+  converts the position into shares: 1,000 NVDAX was 1,002.82 NVDA shares.
+- **The share's price is a separate reference.** Pyth's
+  `Equity.US.NVDA/USD`, or Yahoo Finance standing in for it, shown with its
+  source, time and market session ("regular session", "after hours",
+  "market closed, last close"). It never changes a figure in the check.
+
+At 16:35 UTC on 8 December, the whole 1,000 NVDAX quoted 129,115.87 USDC
+against a reference value of $129,720.95: 48.6 bps short, and 47.0 bps at
+every smaller size. The GOAT sample, a minute later, ran from 27.0 bps at
+10% to 121.9 bps at 100%. The NVDAX curve is flat because Jupiter's RFQ
+market makers (JupiterZ) quoted every size, not because of the pools.
+
+A tokenized share is a token issued against the share, not the share
+itself, and its issuer does not offer it to US persons. Exit Watch adds no
+trading path for it. Selling one from **Your wallet** is the same
+**Review swap** and swap guard, and a Sunrise-listed token still asks its
+eligibility question at `/api/swap/build`.
+
+### Try the wallet flow without sending money
+
+1. Sign in with the header's **Connect** button. Privy creates an embedded
+   Solana wallet if you have none.
+2. Open **Your wallet** and press **Scan wallet**. Open a holding to run its
+   exit check, and press **Save to history** to keep it.
+3. Under **Sell a size**, press **Review swap**. The swap dialog opens with
+   a fresh Jupiter order for exactly that size, already checked by
+   simulation.
+4. Close the dialog. Nothing is signed or sent until you approve the
+   transaction in your wallet. The Receipts tab lists only sales that were
+   signed and sent.
+
+### How CoinGecko API is used
+
+CoinGecko is the benchmark for every exit. All calls go through
+`lib/providers/coingecko.ts`, on the server only. The key travels in a
+header and never reaches the browser.
+
+| Data | Endpoint | Shown as |
+|---|---|---|
+| Aggregated price of the token and of USDC, by mint | `GET /simple/token_price/solana?contract_addresses=…` | Reference value, and so every shortfall |
+| On-chain price: first for a tokenized share, otherwise when the aggregate is missing or stale | `GET /onchain/simple/networks/solana/token_price/{addresses}` | Reference value, labelled on-chain |
+| The token's top pools | `GET /onchain/networks/solana/tokens/{address}/pools` | Pool evidence |
+| Recorded liquidity adds and removes | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | Pool evidence, PumpSwap and Meteora DAMM v2 |
+| Holdings in the wallet scan | CoinGecko's price by mint, through `resolveTokens` | Each holding's value |
+
+A CoinGecko price observed more than 15 minutes ago is stale. It is shown
+and marked, and no size is called within tolerance against it. If CoinGecko
+fails, the quotes still show, but there is no reference and no shortfall.
+Every place that shows CoinGecko data says so beside it ("Price data by
+CoinGecko" or "On-chain data by CoinGecko"), with a link to CoinGecko's API
+page and its
+[attribution guide](https://brand.coingecko.com/resources/attribution-guide).
+Without a key, pools come from GeckoTerminal's public API and are credited to
+GeckoTerminal.
+
+### How Solana is used
+
+- **Mints and base units.** Every token is named by its mint address. A
+  token that isn't on Elyra's verified list is labelled by that address,
+  never by its claimed name. Each mint's decimals are read from the mint
+  account over RPC. Amounts and prices are carried as base-unit integers and
+  decimal strings.
+- **Shares per token.** For a tokenized share, the mint's Token-2022
+  scaled-UI-amount multiplier is read with the mint account, applying a
+  scheduled change once its time has passed.
+- **Balances.** The wallet scan and a sale read the wallet's token accounts
+  and native SOL from Solana RPC (`lib/solana/holdings.ts`). The balance is
+  read again before a sale.
+- **Quotes.** Jupiter's Swap V2 `/order` for the exact base units, with no
+  wallet named. Those are quote-only orders, with nothing to sign.
+- **The sale.** It goes through Elyra's one swap path
+  (`lib/wallet/runSwap.ts`):
+  - Jupiter builds the order for the person's wallet.
+  - `/api/swap/build` simulates it with the swap guard and refuses any
+    transaction that would move more than the sale.
+  - The person signs in their own wallet, and `/api/swap/submit` sends it.
+  - Exit Watch records the order before the bytes are sent.
+- **The receipt.** It is read from `getTransaction` and checked against the
+  recorded order and the wallet's own balance changes
+  (`lib/exitWatch/receipt.ts`). Only `verified` states what arrived.
+
+### Run it yourself
+
+```bash
+pnpm install
+cp .env.example .env.local
+pnpm dev                     # http://localhost:3000/exit-watch
+```
+
+The server needs its seven required variables to start (see
+[Environment variables](#environment-variables)). Exit Watch reads these:
+
+```bash
+SOLANA_RPC_URL=             # mint accounts, balances and receipts (required)
+JUPITER_API_KEY=            # quotes and sales; without it, Jupiter's keyless rate
+COINGECKO_PRO_API_KEY=      # paid plan: aggregate, on-chain and liquidity events
+COINGECKO_API_KEY=          # Demo key, used when there is no paid key
+NEXT_PUBLIC_SOLANA_RPC_URL= # browser signing in the swap dialog
+CRON_SECRET=                # the five-minute tick that runs alerts and receipts
+```
+
+With neither CoinGecko key set, a check still completes: prices come from
+CoinGecko's keyless API and pools from GeckoTerminal. Liquidity events are
+then marked as not on the plan. Saved checks, alerts, sales and receipts
+need migrations `0038`–`0041`. Apply them in order (see
+[The database](#the-database)), or paste `supabase/migrations/_apply_all.sql`
+into a fresh database. Each file can be run twice safely.
+
+### Built since 1 December
+
+Exit Watch did not exist before December. Everything above landed in one
+commit on `main` on 8 December 2026:
+[`7af8b56`](https://github.com/Ayushjhax/Elyra-dashboard/commit/7af8b5633de2753090ebacc8d76b2ffca61171a1),
+along with CoinGecko becoming the price of record across Elyra. It contains:
+
+- the CoinGecko and Jupiter quote-only data layer and the exit engine;
+- the exit curve, wallet scan and Portfolio entry point;
+- Size a buy;
+- pool evidence and saved checks (`0038`);
+- alerts (`0039`);
+- review and sign (`0040`);
+- execution receipts (`0041`).
+
+Quote pacing, the GeckoTerminal credit, the tokenized-share sample, these
+screenshots and this section came after that commit. A three-minute demo script is in
+[`docs/EXIT_WATCH_DEMO.md`](docs/EXIT_WATCH_DEMO.md).
 
 ## What Elyra will and will not do
 
@@ -578,7 +799,7 @@ filters by `user_id`.
 Apply the files in `supabase/migrations/` in order — each is idempotent — or,
 on a fresh database, paste `supabase/migrations/_apply_all.sql` into the SQL
 editor (rebuild it with `pnpm supabase:bundle`). The files run from `0001`
-to `0037`: `0002` (smart money) comes from the signals repo and lives inside
+to `0041`: `0002` (smart money) comes from the signals repo and lives inside
 the bundle, and there is no `0026`. `supabase/README.md` describes the
 original tables; for everything since — trading automation, the Arena, the
 Desk and the rest — each migration's header says what its tables are for,

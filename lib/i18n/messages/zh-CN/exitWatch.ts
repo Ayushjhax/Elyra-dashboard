@@ -559,6 +559,8 @@ export const exitWatch: Messages = {
     "CoinGecko 只记录 Solana 上 PumpSwap 和 Meteora DAMM v2 资金池自 2026 年 5 月起的流动性添加与移除。",
   "On-chain data by CoinGecko":
     "链上数据来自 CoinGecko",
+  "On-chain data provided by GeckoTerminal":
+    "链上数据由 GeckoTerminal 提供",
   "Not reported":
     "未报告",
   "{buys} buys · {sells} sells":
@@ -1155,4 +1157,52 @@ export const exitWatch: Messages = {
     "还没有卖出。当你从退出检查中卖出一个规模后，它的收据会显示在这里：CoinGecko 价格对应的金额、Jupiter 订单给出的金额，以及链上实际到账的金额。",
   "Sales you made from Exit Watch, newest first. Each is checked against the order you approved and the chain's own record.":
     "你从 Exit Watch 发起的卖出，最新的在前。每一笔都会与你批准的订单及链上记录进行核对。",
+
+  /* Tokenized shares (Part 9) */
+  "A tokenized {ticker} share, listed on {exchange}":
+    "{ticker} 的代币化股票，在 {exchange} 上市",
+  "The share behind it":
+    "背后的股票",
+  "This token stands for {ticker} shares. Its exit is judged against CoinGecko's on-chain price of the token: what its own market on Solana pays. The share's price is a separate reference, never the benchmark.":
+    "这个代币代表 {ticker} 股票。它的退出以 CoinGecko 给出的该代币链上价格为基准，也就是它在 Solana 上自己的市场所支付的价格。股票价格只是单独的参考，从不作为基准。",
+  "Backed's xStocks":
+    "Backed 的 xStocks",
+  "Ondo Global Markets":
+    "Ondo Global Markets",
+  "Shares per token":
+    "每个代币对应的股数",
+  "The mint's Token-2022 multiplier. The issuer raises it as dividends are reinvested, and wallets that apply it show the stored amount times it. Quotes and CoinGecko's price are per stored token, so the exit above needs no adjustment.":
+    "铸币账户的 Token-2022 乘数。发行方会在股息再投资时提高它，应用它的钱包显示的是存储数量乘以它。报价和 CoinGecko 价格都按存储的代币计算，所以上面的退出结果不需要调整。",
+  "the mint's multiplier":
+    "铸币账户的乘数",
+  "The mint couldn't be read just now.":
+    "暂时无法读取铸币账户。",
+  "Set to change to {multiplier} from {date}.":
+    "将于 {date} 起变为 {multiplier}。",
+  "This position":
+    "这个仓位",
+  "{amount} {ticker} shares":
+    "{amount} 股 {ticker}",
+  "{ticker} share":
+    "{ticker} 股价",
+  "Share prices aren't set up on this server.":
+    "此服务器未配置股票价格。",
+  "The share's price couldn't be read just now.":
+    "暂时无法读取股票价格。",
+  "At the share price":
+    "按股票价格计算",
+  "A separate reference, not the benchmark.":
+    "单独的参考，不是基准。",
+  "A tokenized share is a token issued against the share, not the share itself. Its issuer does not offer it to US persons.":
+    "代币化股票是以股票为依据发行的代币，并不是股票本身。其发行方不向美国人士提供。",
+  "regular session":
+    "常规交易时段",
+  "after hours":
+    "盘后",
+  "market closed, last close":
+    "已休市，最近收盘价",
+  "session not reported":
+    "未报告交易时段",
+  "outside regular hours":
+    "常规时段之外",
 };

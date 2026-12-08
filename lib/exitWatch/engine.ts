@@ -112,10 +112,17 @@ export function isStaleObservation(observedAt: string, now: number): boolean {
  * under its peg, and wrapped SOL's chosen pool had not traded in two hours,
  * while CoinGecko's aggregates for both were seconds old. The on-chain price
  * is what covers a token CoinGecko does not list.
+ *
+ * A tokenized share reverses the first two (`prefer: "onchain"`, from
+ * lib/exitWatch/shares.ts): its aggregate also blends off-chain venues no
+ * Solana wallet sells on, so its own on-chain market comes first.
  */
-export function chooseReading<T extends { basis: "aggregate" | "onchain"; stale: boolean; observedAt: string }>(reads: readonly T[]): T | null {
+export function chooseReading<T extends { basis: "aggregate" | "onchain"; stale: boolean; observedAt: string }>(
+  reads: readonly T[],
+  prefer: "aggregate" | "onchain" = "aggregate",
+): T | null {
   const fresh = (basis: T["basis"]) => reads.find((read) => read.basis === basis && !read.stale);
-  const chosen = fresh("aggregate") ?? fresh("onchain");
+  const chosen = prefer === "onchain" ? (fresh("onchain") ?? fresh("aggregate")) : (fresh("aggregate") ?? fresh("onchain"));
   if (chosen !== undefined) return chosen;
   return reads.reduce<T | null>((best, read) => (best === null || Date.parse(read.observedAt) > Date.parse(best.observedAt) ? read : best), null);
 }

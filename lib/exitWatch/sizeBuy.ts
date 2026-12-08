@@ -132,7 +132,7 @@ export async function runRoundTrip(
     rows,
     networkFeesIncluded: false,
     sources: {
-      reference: referenceSource(deps),
+      reference: referenceSource(deps, token.mint),
       quotes: {
         provider: "jupiter",
         name: "Jupiter",

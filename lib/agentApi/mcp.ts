@@ -23,7 +23,7 @@ export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "202
 export const SERVER_VERSION = "1.0.0";
 
 export const INSTRUCTIONS = [
-  "Elyra's live market context: crypto, US and Asian equities, FX and metals prices from Pyth; perpetual funding and open interest;",
+  "Elyra's live market context: crypto prices from CoinGecko (Pyth where CoinGecko has none fresh), US and Asian equities, FX and metals from Pyth; perpetual funding and open interest;",
   "Polymarket prediction markets and order books; Solana DeFi pools; SEC-filing company research; and strategy backtests.",
   "With an account-scoped key, also the key owner's own portfolio, positions, orders and activity across their connected venues.",
   "The market and account tools only read.",

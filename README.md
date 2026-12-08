@@ -41,6 +41,7 @@ the same pure modules in `lib/` — one source of truth for every rule.
 - [Checks, tests and CI](#checks-tests-and-ci)
 - [The website](#the-website)
 - [The API](#the-api)
+  - [Prices of record](#prices-of-record)
 - [The agent](#the-agent)
 - [The Android app](#the-android-app)
 - [Deployment](#deployment)
@@ -59,7 +60,7 @@ the same pure modules in `lib/` — one source of truth for every rule.
 | Identity | Privy — email, Google, passkeys, Solana wallets; an embedded Solana wallet for accounts without one |
 | Agent | The website's chat is answered by a team (`runTeam` in `lib/agent/team/`); the app, Telegram and voice run `runAgent`. Both are Anthropic first, Gemini as fallback |
 | The Desk | A committee of models from Anthropic, Cohere, Google, Groq, OpenRouter and Mistral (OpenAI when a model is set); a seat is filled only when its key is set |
-| Prices | Pyth, with Yahoo Finance (shares, indices) and the exchanges (single coins) standing in for any feed Pyth's plan refuses; Binance, OKX and Hyperliquid for candles, funding and open interest |
+| Prices | CoinGecko is the price of record for every coin and Solana token it prices; Pyth where CoinGecko's price is missing, stale or not something it carries (shares, indices, FX, metals), with Yahoo Finance and the exchanges standing in for any feed Pyth's plan refuses. Binance, OKX and Hyperliquid for candles, funding and open interest. See [Prices of record](#prices-of-record) |
 | Trading | Hyperliquid perps through an API wallet the person approved — paper by default, live only with `AUTOTRADE_LIVE=1` |
 | On-chain | Solana (swaps through Jupiter), one EVM address on Ethereum, Base, Arbitrum, BNB Chain and Robinhood Chain (swaps through LI.FI), and a Sui wallet |
 | Notifications | Telegram (website), push and an in-app inbox (Android), every five minutes |
@@ -77,6 +78,7 @@ hardening on 26 November. Each is described under [Features](#features).
 | 21 Nov | Trade from the chart · your trading record, with what-ifs, in Ask Elyra · the Daily Briefing (`/briefing`) · copy trading (`/automation/copy`) · Tokenized stocks (`/stocks`) · Simplified Chinese · Research's Arbitrage and Sentiment tabs · saved workspace layouts · voice conversations |
 | 23 Nov | The Strategy lab (`/strategies`): a designer, a library and an AI lab |
 | 25 Nov | Arena leagues · the Desk (`/desk`) · Insider watch · Paper and Live accounts · Scout (`/scout`) · Polymarket scan and baskets |
+| 8 Dec | CoinGecko becomes the price of record — the watchlist, the chart's live line, wallets on every network, portfolio marks, alerts, the events feed, tokenized stocks and the agent — with Pyth as the fallback; every price names its source and time |
 | 26 Nov | Shares and indices priced from Yahoo Finance, and single coins from the exchanges, wherever Pyth's plan refuses a feed; one refused coin no longer blanks every crypto price; a slow Pyth call is asked twice · the Desk and leagues hardened before launch (migrations 0036 and 0037) |
 
 A 37-second film of the twenty is in `marketing/elyra-update`.
@@ -196,8 +198,9 @@ holds a colour value.
   an orchestrator writes the one reply, with every figure traced to a tool
   result (`lib/agent/team/`).
   Ask about any token and it pulls several sources into one summary:
-  - "Tell me about SOL": price (Pyth), market cap, rank, FDV, volume and
-    supply (CoinGecko). For a Solana token it adds holders, liquidity, flows
+  - "Tell me about SOL": price, market cap, rank, FDV, volume and supply
+    (CoinGecko; the price from Pyth when CoinGecko has none), each cited
+    with its source and time. For a Solana token it adds holders, liquidity, flows
     and links (Jupiter).
   - "Is this token safe?" with its mint: a 0–100 score with each deduction,
     covering on-chain mint and freeze authority, holder concentration,
@@ -249,7 +252,9 @@ holds a colour value.
   Chain. For each share it shows:
   - the share's price, from Pyth — or from Yahoo Finance while Pyth's plan
     does not cover equities, labelled as such;
-  - each token's on-chain price and its premium to one share;
+  - each token's price by its mint — CoinGecko's, its on-chain pool price
+    where CoinGecko lists no coin, Jupiter's as a last resort — and its
+    premium to one share;
   - how that issuer mints and redeems (the primary market);
   - where the token trades (the secondary market).
 
@@ -374,14 +379,15 @@ Adapter, and everything Telegram does on the website happens natively. See
    ┌─────────┬───────────┼───────────┬─────────────┬─────────────┬─────────────┬──────────────┐
    ▼         ▼           ▼           ▼             ▼             ▼             ▼              ▼
  Supabase  Privy       runAgent,   The Desk      Market data   Chains        Hyperliquid    Companion
- Postgres  verify      runTeam     Anthropic,    Pyth; Yahoo   Solana, EVM,  /exchange      services
- (+ pg_cron tokens     Anthropic   Cohere,       stand-ins;    Sui; Jupiter, (automation    signal engine,
- jobs)                 → Gemini    Gemini, …     Binance, OKX, LI.FI         only)          smart-money
-                                                 Hyperliquid                                tracker
+ Postgres  verify      runTeam     Anthropic,    CoinGecko;    Solana, EVM,  /exchange      services
+ (+ pg_cron tokens     Anthropic   Cohere,       Pyth, Yahoo   Sui; Jupiter, (automation    signal engine,
+ jobs)                 → Gemini    Gemini, …     as fallback;  LI.FI         only)          smart-money
+                                                 Binance, OKX,                              tracker
+                                                 Hyperliquid
 ```
 
 - **One API.** Every client goes through `app/api`. The app never talks to
-  Supabase, an RPC, Pyth, Jupiter, an exchange or a model provider directly.
+  Supabase, an RPC, CoinGecko, Pyth, Jupiter, an exchange or a model provider directly.
 - **One agent loop.** `runAgent` and the website's team (`runTeam`) share
   `toolLoop` (`lib/agent/loop.ts`) and the conversation's storage; no surface
   holds prompt text or tool definitions.
@@ -391,7 +397,7 @@ Adapter, and everything Telegram does on the website happens natively. See
 - **One delivery pass.** Each notification event is claimed once and fanned
   out per channel: Telegram for a linked chat, a push and the inbox for an
   app device.
-- **Keys stay on the server.** Every upstream key — Pyth, the paid RPCs,
+- **Keys stay on the server.** Every upstream key — CoinGecko, Pyth, the paid RPCs,
   Jupiter, Birdeye, the models, a person's encrypted Hyperliquid API wallet —
   is attached server-side. The only values a
   client sees are `NEXT_PUBLIC_` (website) and `EXPO_PUBLIC_` (app) ones.
@@ -442,7 +448,8 @@ components/          the website's components
 lib/                 shared logic; the pure half (listed in lib/core.ts) is imported by the app
   agent/               runAgent and the team: the loop, prompts, tools, providers, sources
   personalized/        Capital Intelligence: intent, context, orchestration
-  market/              Pyth and its Yahoo and exchange stand-ins; Binance, OKX,
+  market/              the price of record (prices.ts): CoinGecko, then Pyth and its
+                       Yahoo and exchange stand-ins; Binance, OKX,
                        Hyperliquid; indicators, levels, precision
   autotrade/ copy/ paper/ funds/ rails/ agentApi/   everything that places an order or asks for one
   arena/ desk/ scout/ poly/ strategies/ insider/ events/ briefing/ markets/
@@ -496,8 +503,10 @@ pnpm start
 
 The server refuses to boot without its seven required variables, and names
 every one that is missing in a single error (`lib/env.ts`). With those set,
-the workspace renders; prices need `PYTH_API_KEY` — without it the price
-surfaces say prices are unavailable rather than showing an estimate — and
+the workspace renders; prices need `PYTH_API_KEY`, whose catalogue is the
+list of assets Elyra knows (CoinGecko prices them keyless, at a low rate
+limit, without a CoinGecko key) — without it the price surfaces say prices
+are unavailable rather than showing an estimate — and
 everything that belongs to an account needs sign-in and the database.
 
 ### Environment variables
@@ -520,7 +529,8 @@ without it. In summary:
 
 | Variable | Without it |
 |---|---|
-| `PYTH_API_KEY` (`PYTH_API_URL`) | No prices; the dashboard shows its error state. With a key whose plan refuses a feed, that feed is priced from Yahoo Finance or the exchanges instead, and labelled as such |
+| `PYTH_API_KEY` (`PYTH_API_URL`) | No asset catalogue, so no prices; the dashboard shows its error state. Pyth is also the fallback wherever CoinGecko has no fresh price, and the only price for shares, indices, FX and metals. With a key whose plan refuses a feed, that feed is priced from Yahoo Finance or the exchanges instead, and labelled as such |
+| `COINGECKO_PRO_API_KEY` | CoinGecko — the price of record — is read on Demo with `COINGECKO_API_KEY` (cached 60 s, 100 calls a minute, a monthly allowance), or keyless (on-chain prices from GeckoTerminal's public API, no aggregate price by mint) when neither is set. A Pro key refreshes coins every 30 s and on-chain prices every 10 s. Whichever is set, a CoinGecko rate limit or outage hands the price to Pyth, labelled as such |
 | `SOLANA_RPC_URL` | Wallet balances and history say the RPC is unconfigured. Use a paid endpoint; there is deliberately no fallback to the public one |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | Signing fails in Privy's confirm modal. A **separate**, browser-safe key restricted to your domains. Treat it as required |
 | `JUPITER_API_KEY` | Pricing falls back to Jupiter's keyless tier and drops prices under load |
@@ -537,7 +547,7 @@ without it. In summary:
 | `AUTOTRADE_LIVE`, `HYPERLIQUID_NETWORK` | Every rule, ticket, copy and fund trades on paper. `AUTOTRADE_LIVE=1` lets live orders be sent at all; they go to testnet unless `HYPERLIQUID_NETWORK=mainnet` |
 | `ETHEREUM_RPC_URL`, `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `BSC_RPC_URL`, `ROBINHOOD_RPC_URL` | That chain's balances are not read. The node's chain id is checked on every read |
 | `SUI_GRAPHQL_URL` | Sui is read from the public endpoint, which is rate-limited |
-| `COINGECKO_API_KEY` | Market cap, rank, FDV and supply come from CoinGecko's public API at a lower rate limit |
+| `COINGECKO_API_KEY` | A Demo key, used when there is no `COINGECKO_PRO_API_KEY`. Without either, CoinGecko is read keyless at the public rate limit, and more prices fall to Pyth |
 | `TOKENOMIST_API_KEY`, `COINMARKETCAL_API_KEY` | The unlocks surface says its data is not configured |
 
 **Tuning and the app**
@@ -678,6 +688,7 @@ secret ever goes there. Push needs `google-services.json`, supplied as the
 | `pnpm smoke` | Smoke-tests a deployed API (default `https://api.getelyra.xyz`); read-only unless `--live-cron` |
 | `pnpm supabase:setup` | Diagnoses the Supabase project `.env.local` names; `--write` rewrites it |
 | `pnpm supabase:bundle` | Rebuilds `supabase/migrations/_apply_all.sql` |
+| `pnpm market:coingecko-ids` | Regenerates `lib/market/coingecko/ids.ts`, the Pyth feed → CoinGecko coin table, from both public lists; an ambiguous match is left out until it is reviewed in the script |
 | `pnpm telegram:webhook` | Registers the bot's webhook at `APP_URL`; `-- --info` shows it |
 | `pnpm telegram:dev` | Runs the bot locally against a tunnel |
 
@@ -959,13 +970,13 @@ id never comes from a request body. The routes, by area:
 | Agent | `/api/agent/chat` | Ask Elyra — streamed as newline-delimited JSON with `stream: true`; `team: true` (the website) gets the team |
 | | `/api/agent/transcribe`, `/api/agent/speak` | Dictation for browsers without speech recognition; Elyra's spoken replies |
 | | `/api/personalized/*` | Capital Intelligence: chat, context, insights, conversations, memory, and actions it prepares and confirms |
-| Market | `/api/market/assets`, `/prices` | The Pyth catalogue and batched prices; each row names its `source` (Pyth, Yahoo Finance or an exchange) |
+| Market | `/api/market/assets`, `/prices` | The asset catalogue (Pyth's) and batched prices of record; each row names its `source` (CoinGecko, Pyth, Yahoo Finance or an exchange), its `publishedAt` and the source of its 24-hour figures (`statsSource`) |
 | | `/api/market/book` | Hyperliquid's order book, for the ticket's limit prices and fill preview |
 | | `/api/markets/*`, `/api/equities`, `/api/events`, `/api/briefing/*` | World markets, tokenized stocks, the Events feed, the Daily Briefing |
 | | `/api/market/levels`, `/pulse`, `/signals` | Pivot levels, the Hyperliquid pulse, Elyra's signals |
 | | `/api/signals` | Proxy to the signal engine, with what its last cycle did |
 | | `/api/smart-money`, `/api/tracker/*` | Smart-money findings; the tracker's signals, wallets and stream |
-| Portfolio | `/api/portfolio`, `/history` | The account's ledger, marked to Pyth; its value over time |
+| Portfolio | `/api/portfolio`, `/history` | The account's ledger at the price of record, each holding naming its mark's source and time; its value over time |
 | | `/api/wallet`, `/activity` | Wallet balances and transaction history |
 | Transactions | `/api/swap/tokens`, `/build`, `/submit`, `/orders` | Solana swaps (Jupiter, and Sunrise's routes for its stocks): the server builds, the wallet signs, the server submits |
 | | `/api/evm/*`, `/api/sui/*` | Sealed EVM and Sui transactions, built by the server and checked again at submit |
@@ -990,6 +1001,73 @@ id never comes from a request body. The routes, by area:
 | Telegram | `/api/telegram/*` | The webhook, chat linking, the Mini App, notifications, delivery |
 | Operations | `/api/health` | Whether the deployment is up and each dependency configured — booleans only; read by the app's About screen and `pnpm smoke` |
 | | `/.well-known/assetlinks.json` | Android App Links and passkeys; 404 until `ANDROID_CERT_SHA256` is set |
+
+## Prices of record
+
+CoinGecko is Elyra's price of record. Pyth is the fallback. Every surface
+prices through `lib/market/prices.ts` (an asset) or `lib/solana/tokens.ts`
+(a Solana mint), never through a provider directly. The order is pure code
+with tests (`lib/market/priceOfRecord.ts`, `lib/solana/marks.ts`).
+
+**An asset** (a coin on the watchlist, SOL, ETH, SUI, a Signals row, an
+alert, the agent's snapshot):
+
+1. CoinGecko's price, while it is fresh. The coin is matched by its
+   CoinGecko id from `lib/market/coingecko/ids.ts`, never by ticker. The
+   quote's own symbol must match the feed's.
+2. Pyth's price, when CoinGecko has none, its price is older than three
+   minutes, or CoinGecko is resting after a rate limit or a refusal. Shares,
+   indices, FX, metals and commodities go straight to Pyth, because CoinGecko
+   does not carry them.
+3. Pyth's stand-ins, only for a feed Pyth's plan refuses: Yahoo Finance for a
+   share or an index, the exchanges' last price for a coin.
+4. A stale CoinGecko price, with its real time on it, rather than nothing.
+
+**A Solana token**, by its mint:
+
+1. CoinGecko's aggregate price for the mint, while it is fresh.
+2. CoinGecko's on-chain price from the token's best pool (GeckoTerminal).
+3. Jupiter's price, only while CoinGecko cannot answer.
+4. A stale aggregate price, with its time.
+
+Pyth prices an asset, not a mint, so it never marks one.
+
+**Fields.** Every row carries the source that priced it (`source`) and that
+source's own time (`publishedAt`). The 24-hour change, range, volume, market
+cap and FDV come from CoinGecko for the coins it prices (`statsSource`), and
+from the exchanges or Yahoo otherwise. Pyth's EMA is Pyth's own statistic: it
+rides beside a CoinGecko price, and a row without one is left out of
+Signals. Confidence and publisher counts are shown only on a Pyth price.
+
+**Where it is shown.** The chart, the watchlist, Signals and the holdings
+table name the source and the time, and call a price stale past its source's
+limit (`lib/market/priceSource.ts`: three minutes for CoinGecko, one minute
+for any other). CoinGecko's name links to it. The agent cites "CoinGecko
+(14:05 UTC)" from its tool results. Saved records keep the source they were
+written with.
+
+**Plans** (`lib/providers/coingecko.ts`):
+
+| Key | Host | Cached for |
+|---|---|---|
+| `COINGECKO_PRO_API_KEY` | `pro-api.coingecko.com` | coins 30 s, token prices 20 s, on-chain 10 s |
+| `COINGECKO_API_KEY` (Demo) | `api.coingecko.com` | 60 s |
+| neither | `api.coingecko.com`, on-chain from `api.geckoterminal.com` | 60 s, and no aggregate price by mint |
+
+Coins are read 250 at a time in market-cap order, so one request covers the
+250 largest. A 429 rests every CoinGecko read for a minute. A refusal (401,
+403, or an error code for a plan's limit) rests that endpoint for 15
+minutes. Pyth answers meanwhile, and CoinGecko is asked again by itself.
+
+**Not CoinGecko's.** Execution data stays with whoever executes:
+
+- Jupiter (and Sunrise, LI.FI) quote and route swaps.
+- The exchanges report their own orders, fills, funding and open interest.
+- The chain's RPC reports wallet balances and settlement proof.
+
+Candles for the backtester, indicators, levels and chart facts stay on
+Binance, OKX and Hyperliquid, which serve the one-minute-to-daily bars they
+need. The chart itself is TradingView's embed.
 
 # The agent
 
@@ -1102,7 +1180,7 @@ scanner), Swap and Fund — are screens opened from the wallet sheet.
 
 ## How the app shares the backend
 
-- **Only the API.** The app never talks to Supabase, an RPC, Pyth, Jupiter,
+- **Only the API.** The app never talks to Supabase, an RPC, CoinGecko, Pyth, Jupiter,
   an exchange or a model provider directly. Routes built for it live beside
   the website's: `/api/app/config` (the version gate), `/api/app/views` (the
   portfolio views Telegram's Mini App used to show), `/api/devices` (push
@@ -1298,8 +1376,9 @@ After a deploy, `pnpm smoke` checks the live API.
 |---|---|
 | The server will not start: "Missing required environment variables: …" | Every required variable is listed at once; fill them in `.env.local` |
 | The build fails during render with a Privy error | `NEXT_PUBLIC_PRIVY_APP_ID` must be exactly 25 characters |
-| Prices say they are unavailable | `PYTH_API_KEY` is not set |
-| A price is labelled Yahoo Finance, Binance, OKX or Hyperliquid | Pyth's plan refuses that feed, so a stand-in priced it. Ask Pyth to add the grant; Pyth answers again by itself within 15 minutes |
+| Prices say they are unavailable | `PYTH_API_KEY` is not set (its catalogue is the list of assets), or CoinGecko and Pyth are both failing |
+| A coin is labelled Pyth | CoinGecko had no fresh price for it: a rate limit or a refused endpoint (each rests for a minute, or 15 minutes, then CoinGecko is asked again by itself), a coin missing from `lib/market/coingecko/ids.ts` (run `pnpm market:coingecko-ids`), or a price older than three minutes. Set `COINGECKO_PRO_API_KEY` for the paid refresh rate |
+| A price is labelled Yahoo Finance, Binance, OKX or Hyperliquid | Neither CoinGecko nor Pyth's plan covers that feed, so a stand-in priced it. Ask Pyth to add the grant; Pyth answers again by itself within 15 minutes |
 | The Desk says it needs at least two seated members | Fewer than two voting seats have keys; set `COHERE_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` or `MISTRAL_API_KEY` beside `ANTHROPIC_API_KEY` |
 | The Desk or the Arena's League tab says a migration is missing | Apply `0037_desk.sql` or `0036_arena_leagues.sql` |
 | Automation never sends a live order | `AUTOTRADE_LIVE=1` is not set, or the rule is still on paper. Live orders go to testnet unless `HYPERLIQUID_NETWORK=mainnet` |

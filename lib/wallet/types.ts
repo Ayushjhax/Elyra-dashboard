@@ -13,6 +13,7 @@
 --------------------------------------------------------------------------- */
 
 import type { EvmChainKey } from "@/lib/evm/chains";
+import type { MarkSource, PriceSource } from "@/lib/market/pyth/types";
 import type { Cluster } from "@/lib/solana/cluster";
 import type { TxSummary } from "@/lib/wallet/summarise";
 
@@ -29,6 +30,9 @@ export interface TokenBalance {
   decimals: number;
   /** Null when the token has no price, or is unverified and so uncounted. */
   usdValue: number | null;
+  /** Which source marked it and when it observed the price (lib/solana/marks.ts); absent or null when unpriced. */
+  priceSource?: MarkSource | null;
+  pricedAt?: string | null;
   icon: string | null;
   /**
    * Jupiter recognises this mint as the token it claims to be.
@@ -53,8 +57,11 @@ export interface WalletSnapshot {
   /** Native balance, already scaled out of lamports. */
   sol: number;
   lamports: number;
-  /** Pyth's SOL/USD. Null when the feed is unavailable — never guessed. */
+  /** SOL/USD from the price of record. Null when no source has it — never guessed. */
   solUsd: number | null;
+  /** Which source priced SOL and when it last updated the price. */
+  solPriceSource?: PriceSource | null;
+  solPricedAt?: string | null;
   /** The most valuable holdings, capped so a spammed wallet cannot bloat the
    *  response. `tokenCount` says how many there really are. */
   tokens: TokenBalance[];

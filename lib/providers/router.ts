@@ -2,6 +2,9 @@ import "server-only";
 
 import { binancePublicProvider, binanceFunding } from "@/lib/providers/binance-public";
 import { birdeyePrice, birdeyeProvider, BIRDEYE_PLAN_GATED } from "@/lib/providers/birdeye";
+import { coingeckoOnchainPrices, coingeckoTokenPrices } from "@/lib/providers/coingecko";
+import type { TokenQuote } from "@/lib/market/coingecko/parse";
+import { freshAggregate } from "@/lib/solana/marks";
 import { dflowProvider } from "@/lib/providers/dflow";
 import { providerHealth } from "@/lib/providers/http";
 import { hyperliquidMarket, hyperliquidPublicProvider } from "@/lib/providers/hyperliquid-public";
@@ -31,9 +34,14 @@ import {
 
    Order below is a policy, not a preference:
 
-   - Solana price → Jupiter first. It is the routing venue, so its price is
-     the one a swap would actually execute near, and it returns depth
-     alongside it. Birdeye is the fallback.
+   - Solana price → CoinGecko first, by mint: its price aggregated across
+     every venue it tracks, else its on-chain price from the token's best
+     pool (lib/solana/marks.ts holds the same order). CoinGecko is Elyra's
+     price of record, so a USD figure beside a swap — "priced separately
+     rather than taken from the route" — is the reference a person can hold
+     the route's own quote against. Jupiter, then Birdeye, price whatever
+     CoinGecko does not. What a swap will actually return is Jupiter's quote,
+     never this.
 
    - Wallet balances → NOT Birdeye. The configured plan answers 401 there
      (verified live), so the router does not spend a round trip to be
@@ -94,34 +102,58 @@ function logFallback(capability: DataCapability, note: RouteNote): void {
 /**
  * USD prices for Solana mints, from whichever provider can serve them.
  *
- * Jupiter answers in one batched call. Anything it could not price is
- * retried individually against Birdeye — per mint rather than in bulk,
- * because the failure is usually one obscure token rather than the batch.
+ * CoinGecko answers first, by mint. Jupiter prices what it could not in one
+ * batched call, and anything still unpriced is retried individually against
+ * Birdeye — per mint rather than in bulk, because the failure is usually one
+ * obscure token rather than the batch. Each quote names its provider.
  *
- * A mint neither can price is returned as a warning, never as zero.
+ * A mint none can price is returned as a warning, never as zero.
  */
 export async function routePrices(mints: string[]): Promise<ToolResult<PriceQuote[]>> {
   const unique = [...new Set(mints.filter((mint) => mint.trim().length > 0))];
   if (unique.length === 0) return ok<PriceQuote[]>([], "jupiter");
 
   const candidates = providersFor("solana_price");
-  if (candidates.length === 0) {
-    return fail<PriceQuote[]>(
-      "jupiter",
-      "AUTH",
-      "No price provider is configured — set JUPITER_API_KEY or BIRDEYE_API_KEY.",
-    );
-  }
-
   const quotes = new Map<string, PriceQuote>();
   const warnings: string[] = [];
   const used = new Set<ProviderId>();
 
-  if (candidates.includes("jupiter")) {
-    const primary = await jupiterPrices(unique);
+  /* CoinGecko first: the aggregate for a listed coin, the on-chain price for
+     the rest. Needs no key, so it answers even when nothing else is set. */
+  const now = Date.now();
+  const aggregate = await coingeckoTokenPrices("solana", unique).catch(() => new Map<string, TokenQuote>());
+  const forOnchain = unique.filter((mint) => !freshAggregate(aggregate.get(mint), now));
+  const onchain = await coingeckoOnchainPrices("solana", forOnchain).catch(() => new Map<string, TokenQuote>());
+  const fromCoingecko = (mint: string, quote: TokenQuote): PriceQuote => ({
+    id: mint,
+    usdPrice: quote.priceUsd,
+    ...(quote.change24hPct !== null ? { change24hPct: quote.change24hPct } : {}),
+    source: "coingecko",
+    observedAt: quote.observedAt,
+  });
+  for (const mint of unique) {
+    const fresh = aggregate.get(mint);
+    const quote = fresh !== undefined && freshAggregate(fresh, now) ? fresh : onchain.get(mint);
+    if (quote === undefined) continue;
+    used.add("coingecko");
+    quotes.set(mint, fromCoingecko(mint, quote));
+  }
+  const afterCoingecko = unique.filter((mint) => !quotes.has(mint));
+
+  if (afterCoingecko.length > 0 && candidates.length === 0 && quotes.size === 0 && aggregate.size === 0) {
+    return fail<PriceQuote[]>(
+      "coingecko",
+      "UPSTREAM_UNAVAILABLE",
+      "CoinGecko had no price, and no fallback is configured — set JUPITER_API_KEY or BIRDEYE_API_KEY.",
+    );
+  }
+
+  if (afterCoingecko.length > 0 && candidates.includes("jupiter")) {
+    logFallback("solana_price", { provider: "jupiter", reason: `${afterCoingecko.length} mint(s) unpriced by CoinGecko` });
+    const primary = await jupiterPrices(afterCoingecko);
     if (primary.ok && primary.data !== undefined) {
       used.add("jupiter");
-      for (const quote of primary.data) quotes.set(quote.id, quote);
+      for (const quote of primary.data) quotes.set(quote.id, { ...quote, source: "jupiter" });
     } else if (primary.error !== undefined) {
       warnings.push(`Jupiter: ${primary.error.message}`);
     }
@@ -132,7 +164,7 @@ export async function routePrices(mints: string[]): Promise<ToolResult<PriceQuot
   if (missing.length > 0 && candidates.includes("birdeye")) {
     logFallback("solana_price", {
       provider: "birdeye",
-      reason: `${missing.length} mint(s) unpriced by Jupiter`,
+      reason: `${missing.length} mint(s) unpriced by CoinGecko and Jupiter`,
     });
 
     /* Bounded: a wallet full of unpriceable dust must not become dozens of
@@ -143,7 +175,7 @@ export async function routePrices(mints: string[]): Promise<ToolResult<PriceQuot
     results.forEach((result, index) => {
       if (result.ok && result.data !== undefined) {
         used.add("birdeye");
-        quotes.set(attempts[index], result.data);
+        quotes.set(attempts[index], { ...result.data, source: "birdeye" });
       }
     });
 
@@ -152,6 +184,15 @@ export async function routePrices(mints: string[]): Promise<ToolResult<PriceQuot
         `${missing.length - attempts.length} further mint(s) were not priced to stay within provider limits.`,
       );
     }
+  }
+
+  /* A stale aggregate is still CoinGecko's last word, with its own time on
+     it — better than no price, and never passed off as fresh. */
+  for (const mint of unique) {
+    const stale = aggregate.get(mint);
+    if (quotes.has(mint) || stale === undefined) continue;
+    used.add("coingecko");
+    quotes.set(mint, fromCoingecko(mint, stale));
   }
 
   const stillMissing = unique.filter((mint) => !quotes.has(mint));
@@ -165,7 +206,7 @@ export async function routePrices(mints: string[]): Promise<ToolResult<PriceQuot
 
   if (data.length === 0) {
     return fail<PriceQuote[]>(
-      candidates,
+      ["coingecko", ...candidates],
       "UPSTREAM_UNAVAILABLE",
       warnings[0] ?? "No price provider returned a usable answer.",
     );

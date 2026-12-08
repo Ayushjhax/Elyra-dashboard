@@ -9,7 +9,9 @@ import { yahooCandidates } from "@/lib/markets/exchanges";
 /* ---------------------------------------------------------------------------
    Stand-in prices for the feeds Pyth's plan does not cover.
 
-   Pyth is the price of record. A Pyth Pro key is granted feeds by asset
+   CoinGecko is the price of record and Pyth its fallback (lib/market/prices.ts);
+   CoinGecko has no price for a share, an index or an FX rate, so those are
+   Pyth's to price, and these stand in when Pyth cannot. A Pyth Pro key is granted feeds by asset
    class, and the current plan covers crypto, FX and metals but not equities
    or equity indices ("Not entitled: … asset type 'equity'", and the gated
    `pyth-indices` group). Rather than show those as blank, a feed Pyth
@@ -129,7 +131,8 @@ async function exchangePrices(feeds: readonly StandInFeed[]): Promise<PythPrice[
       symbol: feed.symbol,
       price: row.price,
       confidence: 0,
-      emaPrice: row.price,
+      /* A stand-in has no EMA; 0 says so, where the price would read as "0% from its EMA". */
+      emaPrice: 0,
       bestBid: null,
       bestAsk: null,
       publisherCount: 0,
@@ -178,7 +181,7 @@ async function yahooPrices(feeds: readonly StandInFeed[], now: number): Promise<
         symbol: feed.symbol,
         price: meta.regularMarketPrice,
         confidence: 0,
-        emaPrice: meta.regularMarketPrice,
+        emaPrice: 0,
         bestBid: null,
         bestAsk: null,
         publisherCount: 0,

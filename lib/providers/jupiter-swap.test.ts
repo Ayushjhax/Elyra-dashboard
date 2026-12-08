@@ -154,6 +154,59 @@ describe("jupiterSwapQuote", () => {
 
     expect(result.data?.unsignedTransaction).toBe("BASE64TX");
     expect(result.data?.quoteRef).toBe("req_7");
+    /* No fee or router fields in the answer: none reported, none invented. */
+    expect(result.data).not.toHaveProperty("feeBps");
+    expect(result.data).not.toHaveProperty("networkFees");
+  });
+
+  it("keeps the order's fee, router and the network fees it priced for the wallet", async () => {
+    /* What Exit Watch records of the order a person approves. Optional, so a
+       caller that ignores them sees the quote it always saw. */
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        inputMint: "So11111111111111111111111111111111111111112",
+        outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        inAmount: "1000000000",
+        outAmount: "150000000",
+        otherAmountThreshold: "149250000",
+        swapMode: "ExactIn",
+        slippageBps: 50,
+        feeBps: 5,
+        feeMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        router: "iris",
+        signatureFeeLamports: 5000,
+        signatureFeePayer: "AxqtG9SHDkZTLSWg81Sp7VqAzQpRqXtR9ziJ3VQAS8As",
+        prioritizationFeeLamports: 41000,
+        prioritizationFeePayer: "AxqtG9SHDkZTLSWg81Sp7VqAzQpRqXtR9ziJ3VQAS8As",
+        rentFeeLamports: 0,
+        requestId: "req_10",
+        transaction: "BASE64TX",
+      }),
+    );
+
+    const { jupiterSwapQuote } = await import("@/lib/providers/jupiter");
+    const result = await jupiterSwapQuote({
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amount: "1000000000",
+      taker: "AxqtG9SHDkZTLSWg81Sp7VqAzQpRqXtR9ziJ3VQAS8As",
+    });
+
+    expect(result.data).toMatchObject({
+      minOutAmount: "149250000",
+      slippageBps: 50,
+      swapMode: "ExactIn",
+      feeBps: 5,
+      feeMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      router: "iris",
+      networkFees: {
+        signatureLamports: "5000",
+        prioritizationLamports: "41000",
+        rentLamports: "0",
+        totalLamports: "46000",
+        payer: "AxqtG9SHDkZTLSWg81Sp7VqAzQpRqXtR9ziJ3VQAS8As",
+      },
+    });
   });
 
   it("treats an EMPTY transaction as no transaction, and keeps the reason", async () => {

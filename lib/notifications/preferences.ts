@@ -1,6 +1,7 @@
 import "server-only";
 
 import { serviceClient } from "@/lib/supabase/server";
+import type { NotificationPreferencesRow } from "@/lib/supabase/types";
 
 /* ---------------------------------------------------------------------------
    Notification preferences, and the rule that every channel is opt-in.
@@ -34,34 +35,53 @@ export const NOTIFICATIONS_OFF: NotificationPreferences = {
   predictionOrderUpdates: false,
   predictionResolutionAlerts: false,
   predictionMoveThresholdPoints: 10,
+  exitWatchAlerts: false,
 };
+
+const PREFERENCE_COLUMNS =
+  "price_alerts, liquidation_alerts, large_moves, daily_summary, daily_summary_minute, timezone, move_threshold_pct, prediction_alerts, prediction_order_updates, prediction_resolution_alerts, prediction_move_threshold_points";
+
+/**
+ * The database has not had 0039 yet: Postgres's "undefined column" on a
+ * read, PostgREST's "column not in the schema cache" on a write.
+ */
+function missingColumn(error: { code?: string } | null): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
 
 export async function notificationPreferences(
   userId: string,
 ): Promise<NotificationPreferences> {
-  const { data, error } = await serviceClient()
-    .from("telegram_notification_preferences")
-    .select(
-      "price_alerts, liquidation_alerts, large_moves, daily_summary, daily_summary_minute, timezone, move_threshold_pct, prediction_alerts, prediction_order_updates, prediction_resolution_alerts, prediction_move_threshold_points",
-    )
-    .eq("user_id", userId)
-    .maybeSingle();
+  const read = (columns: string) =>
+    serviceClient()
+      .from("telegram_notification_preferences")
+      .select(columns)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+  let { data, error } = await read(`${PREFERENCE_COLUMNS}, exit_watch_alerts`);
+  /* Until 0039 is applied the Exit Watch column is absent. Asking for it
+     would fail the whole read, and a failed read turns everything off, so
+     the read is asked again without it and the flag reads as off. */
+  if (missingColumn(error)) ({ data, error } = await read(PREFERENCE_COLUMNS));
 
   /* A read failure is not a reason to start sending. */
   if (error || !data) return NOTIFICATIONS_OFF;
+  const row = data as unknown as Omit<NotificationPreferencesRow, "exit_watch_alerts"> & { exit_watch_alerts?: boolean };
 
   return {
-    priceAlerts: data.price_alerts,
-    liquidationAlerts: data.liquidation_alerts,
-    largeMoves: data.large_moves,
-    dailySummary: data.daily_summary,
-    dailySummaryMinute: data.daily_summary_minute,
-    timezone: data.timezone,
-    moveThresholdPct: Number(data.move_threshold_pct),
-    predictionAlerts: data.prediction_alerts,
-    predictionOrderUpdates: data.prediction_order_updates,
-    predictionResolutionAlerts: data.prediction_resolution_alerts,
-    predictionMoveThresholdPoints: Number(data.prediction_move_threshold_points),
+    priceAlerts: row.price_alerts,
+    liquidationAlerts: row.liquidation_alerts,
+    largeMoves: row.large_moves,
+    dailySummary: row.daily_summary,
+    dailySummaryMinute: row.daily_summary_minute,
+    timezone: row.timezone,
+    moveThresholdPct: Number(row.move_threshold_pct),
+    predictionAlerts: row.prediction_alerts,
+    predictionOrderUpdates: row.prediction_order_updates,
+    predictionResolutionAlerts: row.prediction_resolution_alerts,
+    predictionMoveThresholdPoints: Number(row.prediction_move_threshold_points),
+    exitWatchAlerts: row.exit_watch_alerts === true,
   };
 }
 
@@ -76,33 +96,34 @@ export async function savePreferences(
   const current = await notificationPreferences(userId);
   const merged = { ...current, ...patch };
 
-  const { error } = await serviceClient()
-    .from("telegram_notification_preferences")
-    .upsert(
-      {
-        user_id: userId,
-        price_alerts: merged.priceAlerts,
-        liquidation_alerts: merged.liquidationAlerts,
-        large_moves: merged.largeMoves,
-        daily_summary: merged.dailySummary,
-        daily_summary_minute: Math.min(
-          1439,
-          Math.max(0, Math.round(merged.dailySummaryMinute)),
-        ),
-        timezone: merged.timezone,
-        move_threshold_pct:
-          merged.moveThresholdPct > 0 ? merged.moveThresholdPct : current.moveThresholdPct,
-        prediction_alerts: merged.predictionAlerts,
-        prediction_order_updates: merged.predictionOrderUpdates,
-        prediction_resolution_alerts: merged.predictionResolutionAlerts,
-        prediction_move_threshold_points:
-          merged.predictionMoveThresholdPoints > 0
-            ? merged.predictionMoveThresholdPoints
-            : current.predictionMoveThresholdPoints,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
+  const row = {
+    user_id: userId,
+    price_alerts: merged.priceAlerts,
+    liquidation_alerts: merged.liquidationAlerts,
+    large_moves: merged.largeMoves,
+    daily_summary: merged.dailySummary,
+    daily_summary_minute: Math.min(
+      1439,
+      Math.max(0, Math.round(merged.dailySummaryMinute)),
+    ),
+    timezone: merged.timezone,
+    move_threshold_pct:
+      merged.moveThresholdPct > 0 ? merged.moveThresholdPct : current.moveThresholdPct,
+    prediction_alerts: merged.predictionAlerts,
+    prediction_order_updates: merged.predictionOrderUpdates,
+    prediction_resolution_alerts: merged.predictionResolutionAlerts,
+    prediction_move_threshold_points:
+      merged.predictionMoveThresholdPoints > 0
+        ? merged.predictionMoveThresholdPoints
+        : current.predictionMoveThresholdPoints,
+    updated_at: new Date().toISOString(),
+  };
+  const write = (values: typeof row & { exit_watch_alerts?: boolean }) =>
+    serviceClient().from("telegram_notification_preferences").upsert(values, { onConflict: "user_id" });
+
+  let { error } = await write({ ...row, exit_watch_alerts: merged.exitWatchAlerts });
+  /* Before 0039 there is no Exit Watch column to write; the rest still saves. */
+  if (missingColumn(error)) ({ error } = await write(row));
 
   if (error) {
     console.error("[notifications] could not save notification preferences", error.code);
@@ -141,6 +162,7 @@ const PREFERENCE_FLAGS = [
   "predictionAlerts",
   "predictionOrderUpdates",
   "predictionResolutionAlerts",
+  "exitWatchAlerts",
 ] as const;
 
 /**

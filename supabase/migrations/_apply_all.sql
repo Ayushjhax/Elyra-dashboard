@@ -3330,3 +3330,519 @@ create table if not exists public.desk_seat_stats (
 );
 alter table public.desk_seat_stats enable row level security;
 
+-- =============== 0038_exit_watch_snapshots.sql ===============
+-- ---------------------------------------------------------------------------
+-- 0038 — Exit Watch snapshots: exit checks a person chose to keep, so the
+-- same position can be compared check against check over time.
+--
+-- `result` is the whole exit check exactly as the server computed it
+-- (lib/exitWatch/types.ts, ExitCheck): the checked time, the mint, the
+-- CoinGecko benchmark, every exact input amount in base units, every
+-- Jupiter quote outcome, and the top pools with their reported reserves
+-- and any recorded liquidity events. Nothing in it was written by a
+-- browser: the check route seals each result it sends to a signed-in
+-- person (lib/exitWatch/seal.ts), and the save route stores only a result
+-- whose seal is the server's own, for that account, over those exact
+-- contents. `result_sha256` is the SHA-256 of the result's canonical JSON
+-- — what the seal covered — and is unique per account, so saving the same
+-- check twice keeps one row. The columns beside it are copied from the
+-- verified result by the server, for matching and ordering only.
+--
+-- A public sample run while signed out is never sealed, so it can never be
+-- stored: only an account's own saves are here.
+--
+-- Same lockdown as the rest of the schema: RLS on with no policies, the
+-- service-role client the only reader and writer, every query filtered by
+-- user_id. Additive; safe to run twice.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.exit_watch_snapshots (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references public.profiles(id) on delete cascade,
+  chain            text not null default 'solana' check (chain in ('solana')),
+  mint             text not null check (mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  native           boolean not null default false,
+  kind             text not null check (kind in ('holding', 'sample')),
+  sample_id        text check (sample_id is null or length(sample_id) between 1 and 40),
+  output_mint      text not null check (output_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  output_decimals  smallint not null check (output_decimals between 0 and 18),
+  checked_at       timestamptz not null,
+  tolerance_bps    text not null check (tolerance_bps ~ '^[0-9]+(\.[0-9]+)?$'),
+  result           jsonb not null,
+  result_sha256    text not null check (result_sha256 ~ '^[0-9a-f]{64}$'),
+  created_at       timestamptz not null default now(),
+  constraint exit_watch_snapshots_sample_named check ((kind = 'sample') = (sample_id is not null)),
+  constraint exit_watch_snapshots_once unique (user_id, result_sha256)
+);
+
+-- History reads one position's checks, newest first: same account, chain,
+-- mint and output.
+create index if not exists exit_watch_snapshots_position_idx
+  on public.exit_watch_snapshots(user_id, chain, mint, output_mint, checked_at desc);
+
+alter table public.exit_watch_snapshots enable row level security;
+
+-- ================= 0039_exit_watch_alerts.sql =================
+-- ---------------------------------------------------------------------------
+-- 0039 — Exit Watch alerts: "watch this size". A person picks one holding,
+-- one exact input amount in base units and the most they would give up to
+-- sell it (basis points under CoinGecko's price), and Elyra re-quotes that
+-- one size on the five-minute tick and tells them when it crosses their
+-- limit. Nothing here trades: a rule only ever produces a notice.
+--
+-- exit_watch_rules — one row per watched size.
+--   * `owner` is the session's own Solana wallet when the rule was made; its
+--     balance is the holding. A different session wallet cannot change it.
+--   * `amount` is base units as text: PostgREST serialises numeric as a JSON
+--     number, which would round a large amount before the server saw it.
+--   * `state`, `armed`, `shortfall_bps`, `valid_at` and `evidence` are the
+--     previous VALID reading: a fresh CoinGecko price and a fresh Jupiter
+--     quote (or Jupiter's definite "no route"). A stale or failed read is
+--     recorded only in `checked_at`, `outcome` and `outcome_detail`; it never
+--     touches the valid state, so the next good reading is compared with the
+--     last good one.
+--   * A notice fires on a crossing between two valid readings: `within`, then
+--     `over` (or `no_route`), while `armed`. Firing disarms the rule; it
+--     re-arms on a valid reading back at or under 90% of the limit
+--     (lib/exitWatch/watch.ts, `decideWatch`), so a size sitting on the line
+--     does not alert at every check.
+--   * `balance`, `balance_short` and `balance_at` are the wallet's last read
+--     of what one swap can spend. Below `amount`, the rule is short: it is
+--     not quoted, and the page offers to watch what the wallet now holds.
+--   * `revision` is bumped by every write, the person's and the scheduler's.
+--     The scheduler claims a due rule by compare-and-set on it (and pushes
+--     `next_due_at` forward in the same update), and writes its reading only
+--     if the revision is still the one it claimed — so two parallel ticks
+--     evaluate a rule once, and a pause or an edit made mid-evaluation wins.
+--   * `crossings` counts notices. A crossing takes the next number.
+--
+-- exit_watch_notices — one row per crossing, unique on (rule_id, crossing),
+-- so a repeated or parallel job cannot write the same notice twice. It keeps
+-- the evidence the decision was made on (the reading, its sources and their
+-- times), the route that opens the position on the website, and which
+-- channels it went to. The website's bell reads these rows; Telegram, the
+-- app's inbox and push are sent from the same claimed row.
+--
+-- Also: the app inbox accepts the new kind 'exit_watch', and notification
+-- preferences gain `exit_watch_alerts` — off by default like every other
+-- flag. It decides Telegram and push. The bell, and the app's inbox, always
+-- get a crossing the person asked to watch for (as with price alerts).
+--
+-- Same lockdown as the rest of the schema: RLS on with no policies, the
+-- service-role client the only reader and writer, every query filtered by
+-- user_id. Additive; safe to run twice.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.exit_watch_rules (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null references public.profiles(id) on delete cascade,
+  chain              text not null default 'solana' check (chain in ('solana')),
+  -- The wallet whose holding this is: the session's own when the rule was
+  -- made, never a request's. Its balance is what the scheduler reads.
+  owner              text not null check (owner ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  -- The mint quoted: native SOL is quoted as wrapped SOL's mint, with `native`.
+  mint               text not null check (mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  native             boolean not null default false,
+  -- A symbol only from a verified list; an unverified token is named by address.
+  symbol             text check (symbol is null or length(symbol) between 1 and 24),
+  verified           boolean not null default false,
+  input_decimals     smallint not null check (input_decimals between 0 and 18),
+  output_mint        text not null check (output_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  output_decimals    smallint not null check (output_decimals between 0 and 18),
+  amount             text not null check (amount ~ '^[1-9][0-9]{0,38}$'),
+  max_shortfall_bps  integer not null check (max_shortfall_bps between 1 and 5000),
+  status             text not null default 'active' check (status in ('active', 'paused')),
+
+  -- The previous valid reading.
+  state              text not null default 'pending' check (state in ('pending', 'within', 'over', 'no_route')),
+  armed              boolean not null default true,
+  shortfall_bps      text check (shortfall_bps is null or shortfall_bps ~ '^-?[0-9]+(\.[0-9]+)?$'),
+  valid_at           timestamptz,
+  evidence           jsonb,
+
+  -- The last attempt, valid or not.
+  checked_at         timestamptz,
+  outcome            text check (outcome is null or outcome in (
+                       'valid', 'stale_reference', 'no_reference', 'reference_error',
+                       'rate_limited', 'quote_error', 'stale_quote', 'below_minimum',
+                       'balance_short', 'balance_unknown')),
+  outcome_detail     text check (outcome_detail is null or length(outcome_detail) <= 300),
+
+  -- The wallet, as last read.
+  balance            text check (balance is null or balance ~ '^[0-9]{1,40}$'),
+  balance_short      boolean not null default false,
+  balance_at         timestamptz,
+
+  -- Scheduling and claims.
+  next_due_at        timestamptz not null default now(),
+  revision           integer not null default 0,
+  crossings          integer not null default 0 check (crossings >= 0),
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
+  constraint exit_watch_rules_once unique (user_id, chain, mint, output_mint, amount)
+);
+
+-- The scheduler reads active rules that are due, soonest first.
+create index if not exists exit_watch_rules_due_idx
+  on public.exit_watch_rules(next_due_at) where status = 'active';
+
+create index if not exists exit_watch_rules_user_idx
+  on public.exit_watch_rules(user_id, created_at desc);
+
+alter table public.exit_watch_rules enable row level security;
+
+create table if not exists public.exit_watch_notices (
+  id                      uuid primary key default gen_random_uuid(),
+  user_id                 uuid not null references public.profiles(id) on delete cascade,
+  -- Kept when the rule is removed: the notice was sent, and stays traceable.
+  rule_id                 uuid references public.exit_watch_rules(id) on delete set null,
+  crossing                integer not null check (crossing > 0),
+  chain                   text not null default 'solana' check (chain in ('solana')),
+  mint                    text not null check (mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  native                  boolean not null default false,
+  symbol                  text check (symbol is null or length(symbol) between 1 and 24),
+  verified                boolean not null default false,
+  input_decimals          smallint not null check (input_decimals between 0 and 18),
+  output_decimals         smallint not null check (output_decimals between 0 and 18),
+  amount                  text not null check (amount ~ '^[1-9][0-9]{0,38}$'),
+  max_shortfall_bps       integer not null check (max_shortfall_bps between 1 and 5000),
+  state                   text not null check (state in ('over', 'no_route')),
+  shortfall_bps           text check (shortfall_bps is null or shortfall_bps ~ '^-?[0-9]+(\.[0-9]+)?$'),
+  previous_shortfall_bps  text check (previous_shortfall_bps is null or previous_shortfall_bps ~ '^-?[0-9]+(\.[0-9]+)?$'),
+  previous_valid_at       timestamptz,
+  evidence                jsonb not null,
+  route                   text not null check (route like '/exit-watch?%'),
+  observed_at             timestamptz not null,
+  created_at              timestamptz not null default now(),
+  delivered_at            timestamptz,
+  channels                jsonb,
+  constraint exit_watch_notices_once unique (rule_id, crossing)
+);
+
+create index if not exists exit_watch_notices_user_idx
+  on public.exit_watch_notices(user_id, created_at desc);
+
+alter table public.exit_watch_notices enable row level security;
+
+-- The app's inbox takes the new kind.
+alter table public.notifications
+  drop constraint if exists notifications_kind_check;
+
+alter table public.notifications
+  add constraint notifications_kind_check
+  check (kind in (
+    'price_alert',
+    'liquidation',
+    'large_move',
+    'prediction_move',
+    'prediction_order',
+    'prediction_resolution',
+    'prediction_signal',
+    'daily_summary',
+    'system',
+    'exit_watch'));
+
+-- Telegram and push for Exit Watch alerts, off until the person turns them on.
+alter table public.telegram_notification_preferences
+  add column if not exists exit_watch_alerts boolean not null default false;
+
+-- ================= 0040_exit_watch_sales.sql =================
+-- ---------------------------------------------------------------------------
+-- 0040 — Exit Watch sales: the record that ties a size chosen in an exit
+-- check to the order the person approved in Elyra's swap dialog and the
+-- transaction they signed. It is what a receipt is later verified against.
+-- Nothing here trades: the swap is the existing guarded path
+-- (/api/swap/build, the wallet's signature, /api/swap/submit), and these
+-- rows only record it.
+--
+-- exit_watch_selections — one row per "Review swap" pressed on a check.
+--   * Written by the server from a check it computed and sealed for this
+--     account (lib/exitWatch/seal.ts), never from a browser's figures:
+--     `check_digest` is the SHA-256 of that check, and the step, its
+--     indicative Jupiter quote and the CoinGecko reference are copied from
+--     it as they were.
+--   * `owner` is the session's Solana wallet, and `balance` what one swap
+--     from it could spend when the size was chosen (read from the chain).
+--   * `expires_at` is the check's time plus the seal's 30 minutes: past it,
+--     no new order may be linked to the selection.
+--   * Immutable: a trigger refuses every update.
+--
+-- exit_watch_orders — one row per executable order built for a selection.
+--   * Written by /api/swap/build when it hands the wallet bytes to sign, from
+--     the wallet-specific Jupiter order it built: the input (held equal to
+--     the selection's amount), expected and minimum output, slippage, price
+--     impact, Jupiter's fee and the network fees it priced, the route, its
+--     request id, the time it was quoted, and the SHA-256 of the unsigned
+--     transaction message. `benchmark` is CoinGecko's price read at that
+--     moment, for comparing the order with the reference at review time.
+--   * The dialog re-quotes before signing, so a selection can have several
+--     orders; the one whose request id is submitted is the one approved.
+--   * /api/swap/submit claims an order by compare-and-set from `previewed`
+--     to `submitting`, recording the signature read from the signed bytes
+--     BEFORE they are sent, so a transaction that lands is never without its
+--     signature even if the answer is lost. Then `submitted` or `failed`, as
+--     Jupiter answered. Only a fresh order (`expires_at`) is claimed.
+--   * At most one order per selection is `submitting` or `submitted`
+--     (exit_watch_orders_one_sale), and a signature belongs to one order.
+--   * Immutable apart from that: a trigger refuses any change to the order
+--     as quoted, a signature or submission once written, and any status
+--     change other than previewed → submitting → submitted | failed.
+--
+-- Same lockdown as the rest of the schema: RLS on with no policies, the
+-- service-role client the only reader and writer, every query filtered by
+-- user_id. An account's rows go with it (on delete cascade). Additive; safe
+-- to run twice.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.exit_watch_selections (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references public.profiles(id) on delete cascade,
+  chain            text not null default 'solana' check (chain in ('solana')),
+  owner            text not null check (owner ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  mint             text not null check (mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  native           boolean not null default false,
+  symbol           text check (symbol is null or char_length(symbol) <= 32),
+  verified         boolean not null default false,
+  input_decimals   smallint not null check (input_decimals between 0 and 18),
+  output_mint      text not null check (output_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  output_decimals  smallint not null check (output_decimals between 0 and 18),
+  -- The exact size, in the token's base units, as text (PostgREST would
+  -- round a numeric into a JSON number).
+  amount           text not null check (amount ~ '^[1-9][0-9]{0,38}$'),
+  -- The shares of the position this size stood for in the check, e.g. [25].
+  percents         jsonb not null check (jsonb_typeof(percents) = 'array'),
+  check_digest     text not null check (check_digest ~ '^[0-9a-f]{64}$'),
+  checked_at       timestamptz not null,
+  tolerance_bps    text not null check (char_length(tolerance_bps) <= 32),
+  -- CoinGecko's reference as the check used it: status, token and USDC
+  -- prices with their basis and observation times.
+  reference        jsonb not null,
+  -- The check's indicative Jupiter quote for this size (no wallet named).
+  indicative       jsonb not null,
+  reference_usd    text check (reference_usd is null or char_length(reference_usd) <= 64),
+  quoted_usd       text check (quoted_usd is null or char_length(quoted_usd) <= 64),
+  shortfall_bps    text check (shortfall_bps is null or char_length(shortfall_bps) <= 64),
+  within_tolerance boolean,
+  balance          text not null check (balance ~ '^[0-9]{1,39}$'),
+  balance_at       timestamptz not null,
+  expires_at       timestamptz not null,
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists exit_watch_selections_user
+  on public.exit_watch_selections (user_id, created_at desc);
+
+alter table public.exit_watch_selections enable row level security;
+
+create or replace function public.exit_watch_selections_immutable()
+returns trigger
+language plpgsql
+as $$
+begin
+  raise exception 'An Exit Watch selection is a record and cannot be changed.'
+    using errcode = '55000';
+end;
+$$;
+
+drop trigger if exists exit_watch_selections_immutable on public.exit_watch_selections;
+create trigger exit_watch_selections_immutable
+  before update on public.exit_watch_selections
+  for each row execute function public.exit_watch_selections_immutable();
+
+create table if not exists public.exit_watch_orders (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null references public.profiles(id) on delete cascade,
+  selection_id       uuid not null references public.exit_watch_selections(id) on delete cascade,
+  -- The wallet Jupiter built the order for: the session's, and the
+  -- selection's owner.
+  owner              text not null check (owner ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  input_mint         text not null check (input_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  output_mint        text not null check (output_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  in_amount          text not null check (in_amount ~ '^[1-9][0-9]{0,38}$'),
+  out_amount         text not null check (out_amount ~ '^[0-9]{1,39}$'),
+  min_out_amount     text check (min_out_amount is null or min_out_amount ~ '^[0-9]{1,39}$'),
+  slippage_bps       integer check (slippage_bps is null or slippage_bps between 0 and 10000),
+  price_impact_pct   text check (price_impact_pct is null or char_length(price_impact_pct) <= 64),
+  fee_bps            integer check (fee_bps is null or fee_bps between 0 and 10000),
+  fee_mint           text check (fee_mint is null or fee_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  router             text check (router is null or char_length(router) <= 64),
+  route_labels       jsonb not null default '[]'::jsonb check (jsonb_typeof(route_labels) = 'array'),
+  -- Network fees as Jupiter priced them for this wallet, in lamports; null
+  -- when it priced none. Never inside out_amount.
+  network_fees       jsonb,
+  request_id         text not null check (char_length(request_id) between 1 and 200),
+  quoted_at          timestamptz not null,
+  expires_at         timestamptz not null,
+  transaction_digest text not null check (transaction_digest ~ '^[0-9a-f]{64}$'),
+  -- CoinGecko's reference read when the order was built (null when it
+  -- could not be read; the order stands without it).
+  benchmark          jsonb,
+  status             text not null default 'previewed'
+                       check (status in ('previewed', 'submitting', 'submitted', 'failed')),
+  signature          text check (signature is null or signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,90}$'),
+  submitted_at       timestamptz,
+  -- SHA-256 of the signed transaction's message, and whether it is the
+  -- message that was built (a wallet that adds an instruction changes it).
+  submitted_digest   text check (submitted_digest is null or submitted_digest ~ '^[0-9a-f]{64}$'),
+  same_transaction   boolean,
+  outcome_at         timestamptz,
+  submit_error       text check (submit_error is null or char_length(submit_error) <= 300),
+  created_at         timestamptz not null default now(),
+  constraint exit_watch_orders_request unique (request_id),
+  constraint exit_watch_orders_signature unique (signature),
+  -- Every order past `previewed` carries the signature it was sent with.
+  constraint exit_watch_orders_signed check ((status = 'previewed') = (signature is null))
+);
+
+-- One sale per selection: at most one order in flight or landed.
+create unique index if not exists exit_watch_orders_one_sale
+  on public.exit_watch_orders (selection_id)
+  where status in ('submitting', 'submitted');
+
+create index if not exists exit_watch_orders_user
+  on public.exit_watch_orders (user_id, created_at desc);
+
+alter table public.exit_watch_orders enable row level security;
+
+create or replace function public.exit_watch_orders_guard()
+returns trigger
+language plpgsql
+as $$
+begin
+  if (new.id, new.user_id, new.selection_id, new.owner, new.input_mint, new.output_mint,
+      new.in_amount, new.out_amount, new.min_out_amount, new.slippage_bps, new.price_impact_pct,
+      new.fee_bps, new.fee_mint, new.router, new.route_labels, new.network_fees, new.request_id,
+      new.quoted_at, new.expires_at, new.transaction_digest, new.benchmark, new.created_at)
+     is distinct from
+     (old.id, old.user_id, old.selection_id, old.owner, old.input_mint, old.output_mint,
+      old.in_amount, old.out_amount, old.min_out_amount, old.slippage_bps, old.price_impact_pct,
+      old.fee_bps, old.fee_mint, old.router, old.route_labels, old.network_fees, old.request_id,
+      old.quoted_at, old.expires_at, old.transaction_digest, old.benchmark, old.created_at) then
+    raise exception 'An Exit Watch order is recorded as it was quoted and cannot be changed.'
+      using errcode = '55000';
+  end if;
+  if old.signature is not null and new.signature is distinct from old.signature
+     or old.submitted_at is not null and new.submitted_at is distinct from old.submitted_at
+     or old.submitted_digest is not null and new.submitted_digest is distinct from old.submitted_digest
+     or old.same_transaction is not null and new.same_transaction is distinct from old.same_transaction
+     or old.outcome_at is not null and new.outcome_at is distinct from old.outcome_at
+     or old.submit_error is not null and new.submit_error is distinct from old.submit_error then
+    raise exception 'An Exit Watch order''s submission is recorded once.'
+      using errcode = '55000';
+  end if;
+  if new.status is distinct from old.status
+     and not (old.status = 'previewed' and new.status = 'submitting')
+     and not (old.status = 'submitting' and new.status in ('submitted', 'failed')) then
+    raise exception 'An Exit Watch order cannot go from % to %.', old.status, new.status
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists exit_watch_orders_guard on public.exit_watch_orders;
+create trigger exit_watch_orders_guard
+  before update on public.exit_watch_orders
+  for each row execute function public.exit_watch_orders_guard();
+
+-- ================ 0041_exit_watch_receipts.sql ================
+-- ---------------------------------------------------------------------------
+-- 0041 — Exit Watch execution receipts: what a sale started from Exit Watch
+-- actually did on-chain, checked against the order the person approved
+-- (exit_watch_orders, 0040). Nothing here trades; the receipt only reads the
+-- chain and records what it found.
+--
+-- exit_watch_receipts — at most one per order, and one per signature.
+--   * Written by the server (lib/exitWatch/receiptServer.ts) from the
+--     Solana node's own record of the order's signature — never from a
+--     browser's figures. The signature is the one /api/swap/submit read from
+--     the signed bytes before sending them (exit_watch_orders.signature).
+--   * Only a settled outcome is written; "pending" (not on-chain yet) is not
+--     a row. Once written a receipt is a record: a trigger refuses every
+--     update, and a later check of the same order reads it back instead of
+--     asking the chain again. Two checks racing write one row
+--     (exit_watch_receipts_order, exit_watch_receipts_signature).
+--   * status:
+--       verified    — the landed transaction is byte-for-byte the order
+--                     Elyra built (`transaction_digest` equals the order's),
+--                     it succeeded, the order's wallet signed and paid for
+--                     it, it took exactly the order's input from that wallet
+--                     and paid it canonical USDC, and nothing else of the
+--                     wallet's moved;
+--       failed      — it landed and failed (`onchain_error`), or it never
+--                     landed before its blockhash could no longer be valid;
+--       rejected    — the chain's transaction is not this order: another
+--                     transaction, another signer, another token, another
+--                     size, or no USDC to the wallet;
+--       unsupported — it is this order and it succeeded, but its movements
+--                     cannot be stated exactly as an exact-input sale (other
+--                     tokens moved, or SOL that fees and deposits do not
+--                     account for). The movements are kept for the record.
+--   * Amounts are base units as text; `rent_lamports` and
+--     `other_sol_lamports` are signed (the wallet's token-account deposits,
+--     and SOL beyond the fee and deposits), kept apart from the USDC.
+--
+-- Same lockdown as the rest of the schema: RLS on with no policies, the
+-- service-role client the only reader and writer, every query filtered by
+-- user_id. An account's rows go with it (on delete cascade). Additive; safe
+-- to run twice.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.exit_watch_receipts (
+  id                  uuid primary key default gen_random_uuid(),
+  user_id             uuid not null references public.profiles(id) on delete cascade,
+  order_id            uuid not null references public.exit_watch_orders(id) on delete cascade,
+  selection_id        uuid not null references public.exit_watch_selections(id) on delete cascade,
+  signature           text not null check (signature ~ '^[1-9A-HJ-NP-Za-km-z]{64,90}$'),
+  owner               text not null check (owner ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  status              text not null check (status in ('verified', 'failed', 'rejected', 'unsupported')),
+  -- Why, for anything but verified: a fixed code the page words.
+  code                text check (code is null or code ~ '^[a-z_]{1,40}$'),
+  input_mint          text not null check (input_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  output_mint         text not null check (output_mint ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  -- What left the wallet of the order's input, and the USDC that arrived.
+  input_debit         text check (input_debit is null or input_debit ~ '^[0-9]{1,39}$'),
+  output_credit       text check (output_credit is null or output_credit ~ '^[0-9]{1,39}$'),
+  -- The transaction fee the wallet paid, from the node's record.
+  fee_lamports        text check (fee_lamports is null or fee_lamports ~ '^[0-9]{1,20}$'),
+  rent_lamports       text check (rent_lamports is null or rent_lamports ~ '^-?[0-9]{1,20}$'),
+  other_sol_lamports  text check (other_sol_lamports is null or other_sol_lamports ~ '^-?[0-9]{1,20}$'),
+  -- Every net token change of the wallet in the transaction: mint, decimals, signed delta.
+  movements           jsonb not null default '[]'::jsonb check (jsonb_typeof(movements) = 'array'),
+  onchain_error       jsonb,
+  -- SHA-256 of the landed transaction's message, hex.
+  transaction_digest  text check (transaction_digest is null or transaction_digest ~ '^[0-9a-f]{64}$'),
+  slot                bigint check (slot is null or slot >= 0),
+  block_time          timestamptz,
+  checked_at          timestamptz not null,
+  created_at          timestamptz not null default now(),
+  constraint exit_watch_receipts_order unique (order_id),
+  constraint exit_watch_receipts_signature unique (signature),
+  constraint exit_watch_receipts_code check ((status = 'verified') = (code is null)),
+  constraint exit_watch_receipts_verified check (
+    status <> 'verified'
+    or (input_debit is not null and output_credit is not null and fee_lamports is not null
+        and transaction_digest is not null and slot is not null)
+  )
+);
+
+create index if not exists exit_watch_receipts_user
+  on public.exit_watch_receipts (user_id, created_at desc);
+
+alter table public.exit_watch_receipts enable row level security;
+
+create or replace function public.exit_watch_receipts_immutable()
+returns trigger
+language plpgsql
+as $$
+begin
+  raise exception 'An Exit Watch receipt is a record and cannot be changed.'
+    using errcode = '55000';
+end;
+$$;
+
+drop trigger if exists exit_watch_receipts_immutable on public.exit_watch_receipts;
+create trigger exit_watch_receipts_immutable
+  before update on public.exit_watch_receipts
+  for each row execute function public.exit_watch_receipts_immutable();
+

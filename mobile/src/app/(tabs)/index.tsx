@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { sourceNames } from "@/lib/market/priceSource";
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { MarketsTabs, MarketsTitle, UnderlineTabs } from "~/components/market/parts";
@@ -78,7 +79,7 @@ export default function MarketsScreen() {
           state={feed === "market" ? market.health : smartHealth(smart.state, now)}
           at={feed === "market" ? market.feed.fetchedAt : smart.state.fetchedAt}
           now={now}
-          source={feed === "market" ? "Pyth" : smartSource}
+          source={feed === "market" ? sourceNames(market.feed.rows.values()).join(" · ") || null : smartSource}
         />
       </View>
     );

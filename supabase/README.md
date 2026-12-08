@@ -60,6 +60,12 @@ Supabase plan has. See [SCHEDULER.md](SCHEDULER.md) for its one-time setup.
 | `market_cache` | Short-lived market data cache, used when Upstash is not configured. |
 | `smart_money_findings` | Smart-money observations from the signals engine. |
 | `portfolio_snapshots` | Portfolio values over time, for the 7-day line. |
+| `exit_watch_snapshots` | Exit checks a person saved, exactly as the server computed and sealed them (`lib/exitWatch/seal.ts`), for Exit Watch's history. Unique per account on the result's SHA-256. |
+| `exit_watch_rules` | Watched sizes (0039): one holding, an exact input amount in base units and a maximum shortfall. Holds the previous valid reading, the last attempt and the wallet's last balance; the tick claims a due rule by compare-and-set on `revision` (`lib/exitWatch/watchRunner.ts`). Unique per account on mint, output and amount. |
+| `exit_watch_notices` | One row per crossing of a watched size, unique on (`rule_id`, `crossing`), with the evidence it fired on and the route to the position. The website's bell reads it; Telegram, the app's inbox and push are sent from the same row. |
+| `exit_watch_selections` | "Review swap" on a check's row (0040): the exact size, the check's SHA-256, its indicative quote and CoinGecko reference, the session's wallet and its balance then. Written only from a check the server sealed for the account. Immutable (a trigger refuses updates). |
+| `exit_watch_orders` | The wallet order `/api/swap/build` built for a selection (0040): input, expected and minimum output, slippage, fees, route, request id, quote time, the unsigned message's SHA-256 and CoinGecko's price then. `/api/swap/submit` moves it previewed → submitting (signature written before sending) → submitted or failed, once; a trigger refuses any other change. Unique on request id and signature; one order in flight or landed per selection. |
+| `exit_watch_receipts` | A sale's settled on-chain outcome (0041): verified, failed, rejected or unsupported with its reason, the input debited and USDC credited in base units, the network fee, account deposits and other SOL paid in lamports, the wallet's token movements, the slot and block time. Only ever for the order's own signature, judged by `lib/exitWatch/receipt.ts`. Immutable (a trigger refuses updates); unique on order and on signature, so a later look or a race reads the first one back. |
 
 ### Referrals
 

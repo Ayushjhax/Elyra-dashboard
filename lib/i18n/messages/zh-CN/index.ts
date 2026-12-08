@@ -38,6 +38,8 @@ import { automationDrawer } from "./automationDrawer";
 import { agentsDrawer } from "./agentsDrawer";
 import { readingDrawers } from "./readingDrawers";
 import { scoutBoards } from "./scoutBoards";
+import { prices } from "./prices";
+import { exitWatch } from "./exitWatch";
 
 /* ---------------------------------------------------------------------------
    Simplified Chinese.
@@ -65,6 +67,8 @@ export const zhCN: Messages = {
   ...agentsDrawer,
   ...readingDrawers,
   ...scoutBoards,
+  ...prices,
+  ...exitWatch,
   ...agent,
   ...arena,
   ...assets,

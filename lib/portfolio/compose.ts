@@ -7,7 +7,7 @@ import { readSuiWallet } from "@/lib/sui/wallet";
 import { getPortfolio } from "@/lib/exchange/portfolio";
 import { UpstreamError } from "@/lib/market/http";
 import { pythConfigured } from "@/lib/market/pyth/catalog";
-import { pricesForIds } from "@/lib/market/pyth/client";
+import { pricesForIds } from "@/lib/market/prices";
 import { snapshots } from "@/lib/market/router";
 import { marketSymbolOf, SOLANA_CHAIN } from "@/lib/portfolio/chain";
 import { exposureOf, resolvingWithin } from "@/lib/prediction/analytics";
@@ -401,13 +401,14 @@ async function readWallet(address: string | null): Promise<WalletRead> {
 
   const meta: Map<string, TokenMeta> =
     metaResult.status === "fulfilled" ? metaResult.value : new Map();
-  const solUsd =
+  const solRow =
     solPriceResult.status === "fulfilled"
-      ? (solPriceResult.value.find((row) => row.id === SOL_FEED_ID)?.price ?? null)
-      : null;
+      ? solPriceResult.value.find((row) => row.id === SOL_FEED_ID)
+      : undefined;
+  const solUsd = solRow?.price ?? null;
 
   if (solUsd === null) {
-    notes.push(note("pyth", "SOL price unavailable; SOL is listed uncounted.", "failed"));
+    notes.push(note("prices", "SOL price unavailable; SOL is listed uncounted.", "failed"));
   }
 
   const cluster: Cluster = genesis.status === "fulfilled" ? clusterOf(genesis.value) : "unknown";
@@ -423,6 +424,8 @@ async function readWallet(address: string | null): Promise<WalletRead> {
     held,
     meta,
     solUsd,
+    solPriceSource: solRow?.source ?? (solRow ? "pyth" : null),
+    solPricedAt: solRow?.publishedAt ?? null,
     fetchedAt: new Date().toISOString(),
   });
 
@@ -441,6 +444,8 @@ async function readWallet(address: string | null): Promise<WalletRead> {
       quantity: snapshot.sol,
       decimals: 9,
       priceUsd: solUsd,
+      priceSource: snapshot.solPriceSource ?? null,
+      pricedAt: snapshot.solPricedAt ?? null,
       valueUsd: solUsd === null ? null : snapshot.sol * solUsd,
       change24hPct: null,
       allocationPct: null,
@@ -468,6 +473,8 @@ async function readWallet(address: string | null): Promise<WalletRead> {
       decimals: token.decimals,
       priceUsd:
         token.usdValue === null || token.amount === 0 ? null : token.usdValue / token.amount,
+      priceSource: token.priceSource ?? null,
+      pricedAt: token.pricedAt ?? null,
       valueUsd: token.usdValue,
       change24hPct: null,
       allocationPct: null,

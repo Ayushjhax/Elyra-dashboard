@@ -1,6 +1,7 @@
 import { unitsToNumber } from "@/lib/evm/derive";
 import { summariseEvmTx, type EvmMovement, type EvmTxHead } from "@/lib/evm/history";
 import { normalizeCoinType, SUI_COIN_TYPE, SUI_NAME, suiTxUrl } from "@/lib/sui/chain";
+import type { MarkSource } from "@/lib/market/pyth/types";
 import type { SpotHolding } from "@/lib/portfolio/types";
 import type { WalletActivity } from "@/lib/wallet/types";
 
@@ -25,6 +26,9 @@ export interface SuiBalanceRead {
   logo: string | null;
   /** Null when nothing prices it, or it is unverified. */
   priceUsd: number | null;
+  /** Which source priced it and when (see `SpotHolding.priceSource`). */
+  priceSource?: MarkSource | null;
+  pricedAt?: string | null;
   verified: boolean;
   stable: boolean;
 }
@@ -65,6 +69,8 @@ export function suiWalletRows(input: { scopeId: string; balances: SuiBalanceRead
       quantity,
       decimals: coin.decimals,
       priceUsd: price,
+      priceSource: price === null ? null : (coin.priceSource ?? null),
+      pricedAt: price === null ? null : (coin.pricedAt ?? null),
       valueUsd: value,
       change24hPct: null,
       allocationPct: null,

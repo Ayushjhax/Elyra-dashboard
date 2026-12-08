@@ -1,3 +1,4 @@
+import type { SaleLink } from "@/lib/exitWatch/sale";
 import type { PreparedAction } from "@/lib/personalized/types";
 import { CANCELLED, signingFailure } from "@/lib/wallet/flows";
 
@@ -24,6 +25,12 @@ import { CANCELLED, signingFailure } from "@/lib/wallet/flows";
    be Sunrise's request-for-quote, which places an order a market maker
    fills after the transaction lands; `order` says so, and the dialog
    follows it through /api/swap/orders.
+
+   A sale reviewed from Exit Watch is this same swap with one more field:
+   the request names its selection (`exitWatchSelection`), the build answers
+   with the order it recorded (`exitWatch`), and that order's id goes with
+   the signed bytes to submit. A swap without it sends exactly what it
+   always sent.
 --------------------------------------------------------------------------- */
 
 export interface SwapRequest {
@@ -42,6 +49,8 @@ export interface SwapRequest {
    * submit; without it the server refuses those tokens.
    */
   confirmEligible?: boolean;
+  /** An Exit Watch selection this swap sells (lib/exitWatch/sale.ts). The server holds the request to it. */
+  exitWatchSelection?: string;
 }
 
 /** An order a request-for-quote route placed, which a market maker fills after the transaction lands. */
@@ -58,11 +67,25 @@ export interface BuiltSwap {
   error?: string;
   /** Why a tokenized stock was refused: its region, or a confirmation not yet given (lib/sunrise/eligibility.ts). */
   eligibility?: "region" | "unknown_region" | "unconfirmed";
+  /** The server's code for a refusal, when it gave one. */
+  code?: string;
+  /** What the wallet can spend now, base units, when its balance was the reason. */
+  available?: string;
+  /** Whether an Exit Watch sale was linked, and the order recorded for it. Only when the request named a selection. */
+  exitWatch?: SaleLink;
+}
+
+/** What Exit Watch kept of a submitted sale. */
+export interface SubmittedSale {
+  orderId: string;
+  signature: string;
+  /** Whether Jupiter's answer was written too; the signature is written before sending either way. */
+  recorded: boolean;
 }
 
 export type SwapRun =
-  | { ok: true; signature: string; built: BuiltSwap; order: PlacedOrder | null }
-  | { ok: false; error: string; cancelled: boolean; built: BuiltSwap | null };
+  | { ok: true; signature: string; built: BuiltSwap; order: PlacedOrder | null; exitWatch?: SubmittedSale }
+  | { ok: false; error: string; cancelled: boolean; built: BuiltSwap | null; code?: string };
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -85,7 +108,14 @@ export async function buildSwap(fetcher: Fetcher, swap: SwapRequest): Promise<Bu
   try {
     const response = await fetcher("/api/swap/build", { method: "POST", body: JSON.stringify(swap) });
     const payload = (await response.json().catch(() => ({}))) as BuiltSwap;
-    if (!response.ok) return { error: payload.error ?? "That could not be quoted.", ...(payload.eligibility === undefined ? {} : { eligibility: payload.eligibility }) };
+    if (!response.ok) {
+      return {
+        error: payload.error ?? "That could not be quoted.",
+        ...(payload.eligibility === undefined ? {} : { eligibility: payload.eligibility }),
+        ...(typeof payload.code === "string" ? { code: payload.code } : {}),
+        ...(typeof payload.available === "string" ? { available: payload.available } : {}),
+      };
+    }
     return payload;
   } catch {
     return { error: "That could not be quoted — the network did not answer." };
@@ -105,7 +135,7 @@ export async function runSwap(
   onBuilt?: (built: BuiltSwap) => void,
 ): Promise<SwapRun> {
   const built = await buildSwap(fetcher, swap);
-  if (built.error !== undefined) return { ok: false, error: built.error, cancelled: false, built: null };
+  if (built.error !== undefined) return { ok: false, error: built.error, cancelled: false, built: null, ...(built.code === undefined ? {} : { code: built.code }) };
   onBuilt?.(built);
 
   const unsigned = built.unsignedTransaction;
@@ -132,13 +162,18 @@ export async function runSwap(
   try {
     const response = await fetcher("/api/swap/submit", {
       method: "POST",
-      body: JSON.stringify({ signedTransaction: encodeBase64(signed), quoteRef, ...(swap.confirmEligible === true ? { confirmEligible: true } : {}) }),
+      body: JSON.stringify({
+        signedTransaction: encodeBase64(signed),
+        quoteRef,
+        ...(swap.confirmEligible === true ? { confirmEligible: true } : {}),
+        ...(built.exitWatch?.linked === true ? { exitWatchOrder: built.exitWatch.orderId } : {}),
+      }),
     });
-    const payload = (await response.json().catch(() => ({}))) as { signature?: string; error?: string; order?: PlacedOrder | null };
+    const payload = (await response.json().catch(() => ({}))) as { signature?: string; error?: string; code?: string; order?: PlacedOrder | null; exitWatch?: SubmittedSale };
     if (!response.ok || typeof payload.signature !== "string") {
-      return { ok: false, error: payload.error ?? "The swap did not land.", cancelled: false, built };
+      return { ok: false, error: payload.error ?? "The swap did not land.", cancelled: false, built, ...(typeof payload.code === "string" ? { code: payload.code } : {}) };
     }
-    return { ok: true, signature: payload.signature, built, order: payload.order ?? null };
+    return { ok: true, signature: payload.signature, built, order: payload.order ?? null, ...(payload.exitWatch === undefined ? {} : { exitWatch: payload.exitWatch }) };
   } catch {
     /* The signed bytes may still have reached Jupiter. Said plainly, so the
        person checks their wallet before trying again. */

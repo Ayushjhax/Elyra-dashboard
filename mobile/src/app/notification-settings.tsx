@@ -70,10 +70,11 @@ const COPY: Record<NotificationFlag, { label: string; detail: string; icon: Luci
   predictionOrderUpdates: { label: "Order updates", detail: "Fills and changes to your orders.", icon: FileText },
   predictionResolutionAlerts: { label: "Resolutions", detail: "When a position resolves in your favour.", icon: CircleDot },
   dailySummary: { label: "Daily summary", detail: "Your capital and daily market moves.", icon: ChartColumnIncreasing },
+  exitWatchAlerts: { label: "Exit Watch alerts", detail: "When selling a size you watch costs more than your limit.", icon: Shield },
 };
 
 const GROUPS: { label: string; keys: NotificationFlag[] }[] = [
-  { label: "Markets", keys: ["priceAlerts", "liquidationAlerts", "largeMoves"] },
+  { label: "Markets", keys: ["priceAlerts", "exitWatchAlerts", "liquidationAlerts", "largeMoves"] },
   { label: "Predictions", keys: ["predictionAlerts", "predictionOrderUpdates", "predictionResolutionAlerts"] },
 ];
 

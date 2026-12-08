@@ -5,6 +5,7 @@ import { routePrices } from "@/lib/providers/router";
 import { toBaseUnits } from "@/lib/solana/amount";
 import { resolveTokens } from "@/lib/solana/tokens";
 import type { PreparedAction } from "@/lib/personalized/types";
+import type { SwapQuote } from "@/lib/providers/types";
 
 /* ---------------------------------------------------------------------------
    Swap previews for the chat surface.
@@ -321,6 +322,33 @@ export interface SwapPreview {
   quoteRef?: string;
   /** What the order sells, for the swap guard to hold its simulation to. */
   sell?: { mint: string; amount: string };
+  /**
+   * The signable order exactly as Jupiter built it, base units as strings —
+   * for a caller that keeps a record of what was approved (Exit Watch,
+   * lib/exitWatch/saleServer.ts). Set only with `unsignedTransaction`.
+   */
+  order?: ExecutableOrder;
+}
+
+/** A wallet-specific order as the router built it. */
+export interface ExecutableOrder {
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+  outAmount: string;
+  minOutAmount: string | null;
+  slippageBps: number | null;
+  /** In percent. */
+  priceImpactPct: number | null;
+  feeBps: number | null;
+  feeMint: string | null;
+  router: string | null;
+  routeLabels: string[];
+  requestId: string;
+  swapMode: string | null;
+  networkFees: NonNullable<SwapQuote["networkFees"]> | null;
+  /** When Elyra received the order: Jupiter states no time of its own. */
+  quotedAt: string;
 }
 
 const fmt = (value: number, digits = 6): string =>
@@ -525,6 +553,27 @@ export async function previewSwap(input: {
     unsignedTransaction: signable ? unsignedTransaction : undefined,
     quoteRef: signable ? quote.data.quoteRef : undefined,
     sell: { mint: from.mint, amount: baseUnits },
+    ...(signable && typeof quote.data.quoteRef === "string"
+      ? {
+          order: {
+            inputMint: quote.data.inputMint,
+            outputMint: quote.data.outputMint,
+            inAmount: quote.data.inAmount,
+            outAmount: quote.data.outAmount,
+            minOutAmount: quote.data.minOutAmount ?? null,
+            slippageBps: quote.data.slippageBps ?? null,
+            priceImpactPct: quote.data.priceImpactPct ?? null,
+            feeBps: quote.data.feeBps ?? null,
+            feeMint: quote.data.feeMint ?? null,
+            router: quote.data.router ?? null,
+            routeLabels: quote.data.routeLabels ?? [],
+            requestId: quote.data.quoteRef,
+            swapMode: quote.data.swapMode ?? null,
+            networkFees: quote.data.networkFees ?? null,
+            quotedAt: quote.asOf,
+          },
+        }
+      : {}),
   };
 }
 
@@ -561,6 +610,6 @@ export function assetByMint(mint: string): (TradableAsset & { symbol: string }) 
 
 /** The token metadata service, for symbols not on the allowlist. */
 export async function describeMint(mint: string): Promise<string | null> {
-  const resolved = await resolveTokens([mint]);
+  const resolved = await resolveTokens([mint], { priced: false });
   return resolved.get(mint)?.symbol ?? null;
 }

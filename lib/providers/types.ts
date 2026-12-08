@@ -31,7 +31,8 @@ export type ProviderId =
   | "polymarket"
   | "binance"
   | "solana-rpc"
-  | "pyth";
+  | "pyth"
+  | "coingecko";
 
 /**
  * Why a call failed, in terms a caller can act on.
@@ -187,6 +188,10 @@ export interface PriceQuote {
   decimals?: number;
   /** Depth behind the price, where the provider reports it. */
   liquidityUsd?: number;
+  /** Which provider priced this mint, when a read used several. */
+  source?: ProviderId;
+  /** When the provider observed the price, else when it was fetched. */
+  observedAt?: string;
 }
 
 export interface HistoricalPricePoint {
@@ -228,6 +233,25 @@ export interface SwapQuote {
   unexecutableReason?: string;
   /** After this the quote must be refreshed before it may be executed. */
   expiresAt?: string;
+  /** "ExactIn" when the input is fixed and the output estimated, as the router states it. */
+  swapMode?: string;
+  /** The router's total fee rate, already inside `outAmount`. */
+  feeBps?: number;
+  feeMint?: string;
+  /** Which of the router's engines built the order. */
+  router?: string;
+  /**
+   * Network fees the router priced for this order's signer, in lamports:
+   * paid in SOL by the wallet, never inside `outAmount`. Absent when it
+   * priced none.
+   */
+  networkFees?: {
+    signatureLamports: string;
+    prioritizationLamports: string;
+    rentLamports: string;
+    totalLamports: string;
+    payer: string | null;
+  };
 }
 
 /* ---------------------------------------------------------------------------

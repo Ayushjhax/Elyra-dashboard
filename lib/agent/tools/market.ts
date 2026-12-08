@@ -5,7 +5,7 @@ import type { RegisteredTool } from "@/lib/agent/tools/registry";
 import { TTL, cached } from "@/lib/market/cache";
 import { summarise } from "@/lib/market/indicators";
 import { assetsBySymbols, pythConfigured } from "@/lib/market/pyth/catalog";
-import { pricesForSymbols } from "@/lib/market/pyth/client";
+import { pricesWithStats } from "@/lib/market/prices";
 import * as router from "@/lib/market/router";
 import { INTERVAL_MS } from "@/lib/market/types";
 import type { Interval } from "@/lib/types";
@@ -32,12 +32,14 @@ export const getMarketSnapshot: RegisteredTool = {
   def: {
     name: "get_market_snapshot",
     description:
-      "Current price for one or more assets, from Pyth Network, plus 24h " +
-      "change, 24h high/low, 24h quote volume and perp mark price from the " +
-      "exchange sources where they list the asset. Covers crypto, equities, " +
-      "metals, commodities, FX and indices — not only crypto. Batches into a " +
-      "single upstream request, so ask for every symbol you need at once " +
-      "rather than calling this repeatedly.",
+      "Current price for one or more assets from Elyra's price of record — " +
+      "CoinGecko for coins, Pyth Network where CoinGecko has no fresh price " +
+      "and for equities, metals, commodities, FX and indices — plus 24h " +
+      "change, 24h high/low and 24h volume (CoinGecko's where it priced the " +
+      "coin, else the exchanges') and the perp mark price where an exchange " +
+      "lists the asset. Every row names its sources and when the price was " +
+      "last updated. Batches into a single upstream request, so ask for " +
+      "every symbol you need at once rather than calling this repeatedly.",
     parameters: {
       type: "object",
       properties: {
@@ -53,13 +55,10 @@ export const getMarketSnapshot: RegisteredTool = {
   },
 
   /**
-   * Price comes from Pyth; the 24h window comes from the exchanges.
-   *
-   * Pyth is the price of record here for the same reason it is in the UI —
-   * it covers roughly 1,700 assets rather than the exchanges' crypto lists,
-   * and the dashboard quotes it, so an agent citing a different number would
-   * contradict the screen the operator is reading. Its price endpoint has no
-   * 24h window, which the exchange snapshot supplies for the crypto it lists.
+   * The price of record, as the dashboard shows it: an agent citing a
+   * different number would contradict the screen the operator is reading.
+   * CoinGecko's 24h window rides with a price it supplied; for the rest the
+   * exchange snapshot supplies the window for the crypto it lists.
    */
   async execute(args) {
     const wanted = symbols(args, "symbols");
@@ -68,18 +67,16 @@ export const getMarketSnapshot: RegisteredTool = {
       router.snapshots(wanted),
     ).catch(() => null);
 
-    const pyth = pythConfigured()
-      ? pricesForSymbols(wanted).catch(() => [])
-      : Promise.resolve([]);
-
-    const [exchangeResult, pythPrices, assets] = await Promise.all([
+    const assets = pythConfigured() ? await assetsBySymbols(wanted).catch(() => []) : [];
+    const [exchangeResult, recorded] = await Promise.all([
       exchange,
-      pyth,
-      pythConfigured() ? assetsBySymbols(wanted).catch(() => []) : Promise.resolve([]),
+      assets.length > 0
+        ? pricesWithStats(assets.map((asset) => asset.id)).catch(() => ({ prices: [], stats: new Map() }))
+        : Promise.resolve({ prices: [], stats: new Map() }),
     ]);
 
     const byName = new Map(assets.map((asset) => [asset.symbol, asset]));
-    const pythBySymbol = new Map(pythPrices.map((row) => [row.symbol, row]));
+    const recordBySymbol = new Map(recorded.prices.map((row) => [row.symbol, row]));
     const exchangeBySymbol = new Map(
       (exchangeResult?.value ?? []).map((row) => [row.symbol, row]),
     );
@@ -87,28 +84,36 @@ export const getMarketSnapshot: RegisteredTool = {
     const rows = [];
     for (const symbolName of wanted) {
       const key = symbolName.toUpperCase();
-      const fromPyth = pythBySymbol.get(key);
+      const fromRecord = recordBySymbol.get(key);
       const fromExchange = exchangeBySymbol.get(key);
-      if (!fromPyth && !fromExchange) continue;
+      if (!fromRecord && !fromExchange) continue;
+      const stats = fromRecord === undefined ? undefined : recorded.stats.get(fromRecord.id);
+      const pythOwn = fromRecord !== undefined && (fromRecord.source ?? "pyth") === "pyth";
 
       rows.push({
         symbol: key,
         name: byName.get(key)?.name ?? null,
         assetType: byName.get(key)?.assetType ?? null,
-        /* Pyth wins where it has the asset. */
-        price: fromPyth?.price ?? fromExchange?.price ?? null,
-        priceSource: fromPyth ? "pyth" : (fromExchange?.source ?? null),
-        confidence: fromPyth?.confidence ?? null,
-        publisherCount: fromPyth?.publisherCount ?? null,
-        marketSession: fromPyth?.marketSession ?? null,
-        /* The 24h window, which Pyth does not publish. Null means no source
-           listed this asset — say so rather than inferring a move. */
-        change24hPct: fromExchange?.change24hPct ?? null,
-        high24h: fromExchange?.high24h ?? null,
-        low24h: fromExchange?.low24h ?? null,
-        volume24h: fromExchange?.volume24h ?? null,
+        /* The price of record wins where it has the asset. */
+        price: fromRecord?.price ?? fromExchange?.price ?? null,
+        priceSource: fromRecord ? (fromRecord.source ?? "pyth") : (fromExchange?.source ?? null),
+        /* When the source last updated the price — its own time, for saying how old it is. */
+        priceAt: fromRecord?.publishedAt ?? fromExchange?.fetchedAt ?? null,
+        /* Pyth's own statistics, only on a price Pyth supplied. */
+        confidence: pythOwn ? fromRecord.confidence : null,
+        publisherCount: pythOwn ? fromRecord.publisherCount : null,
+        marketSession: fromRecord?.marketSession ?? null,
+        /* The 24h window. Null means no source listed this asset — say so
+           rather than inferring a move. */
+        change24hPct: stats?.change24hPct ?? fromExchange?.change24hPct ?? null,
+        high24h: stats !== undefined ? stats.high24h : (fromExchange?.high24h ?? null),
+        low24h: stats !== undefined ? stats.low24h : (fromExchange?.low24h ?? null),
+        volume24h: stats !== undefined ? stats.volume24h : (fromExchange?.volume24h ?? null),
+        marketCapUsd: stats?.marketCapUsd ?? null,
+        fdvUsd: stats?.fdvUsd ?? null,
         markPrice: fromExchange?.markPrice ?? null,
-        statsSource: fromExchange?.source ?? null,
+        statsSource: stats !== undefined ? "coingecko" : (fromExchange?.source ?? null),
+        markSource: fromExchange?.markPrice != null ? fromExchange.source : null,
       });
     }
 
@@ -123,9 +128,11 @@ export const getMarketSnapshot: RegisteredTool = {
       unavailable: wanted.filter((entry) => !found.has(entry.toUpperCase())),
       /* Stated so the agent can attribute the figure it cites. */
       note:
-        "price is from Pyth Network where priceSource says so; the 24h " +
-        "fields come from the exchange named in statsSource and are null " +
-        "when no exchange lists the asset.",
+        "price comes from the source named in priceSource (CoinGecko is " +
+        "Elyra's price of record; Pyth where it had no fresh price) and was " +
+        "last updated at priceAt; the 24h fields come from statsSource and " +
+        "are null when no source has them; markPrice is the perp venue's in " +
+        "markSource. Cite the source and its time with any figure.",
     };
   },
 };

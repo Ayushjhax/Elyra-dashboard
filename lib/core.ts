@@ -45,6 +45,7 @@ export const CORE_MODULES = [
   "lib/market/tickerLogoData.ts",
   "lib/market/chartWidget.ts",
   "lib/market/pyth/types.ts",
+  "lib/market/priceSource.ts",
   "lib/market/brief.ts",
 
   /* portfolio, assets, wallet, activity */

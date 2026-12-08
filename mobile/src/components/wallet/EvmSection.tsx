@@ -111,7 +111,7 @@ function ChainCard({
                   ? "Unverified tokens are never valued."
                   : holding.stockToken !== undefined
                     ? `No price for ${holding.stockToken.ticker} right now, so this token is not counted.`
-                    : "No price for this token from Pyth right now."
+                    : "No price for this token right now."
               }
               unverified={!holding.verified}
               first={index === 0}

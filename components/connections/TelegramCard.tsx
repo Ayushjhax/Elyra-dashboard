@@ -464,6 +464,7 @@ interface Preferences {
   liquidationAlerts: boolean;
   largeMoves: boolean;
   dailySummary: boolean;
+  exitWatchAlerts: boolean;
   moveThresholdPct: number;
 }
 
@@ -475,6 +476,11 @@ const TOGGLES: Array<{ key: keyof Preferences; label: string; hint: string }> = 
   },
   { key: "largeMoves", label: msg("Large moves"), hint: msg("When something you hold moves more than your threshold.") },
   { key: "priceAlerts", label: msg("Price alerts"), hint: msg("Levels you set on the chart.") },
+  {
+    key: "exitWatchAlerts",
+    label: msg("Exit Watch alerts"),
+    hint: msg("When selling a size you watch would cost more than your limit."),
+  },
   { key: "dailySummary", label: msg("Daily summary"), hint: msg("One message a day with where your capital stands.") },
 ];
 

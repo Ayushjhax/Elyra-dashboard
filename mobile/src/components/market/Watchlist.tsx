@@ -246,7 +246,7 @@ export function Watchlist({ header }: { header?: React.ReactElement }) {
     empty = (
       <EmptyState
         title="Nothing on the watchlist"
-        body="Add a market to follow its live Pyth price here."
+        body="Add a market to follow its live price here."
         action={<Button label="Add a market" size="sm" variant="accent" onPress={() => router.push("/search")} />}
       />
     );

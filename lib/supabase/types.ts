@@ -586,6 +586,185 @@ export interface MarketReportRow {
   replied_at: string | null;
 }
 
+/** One watched size (0039): Exit Watch re-quotes it on the tick and tells the person on a crossing. */
+export interface ExitWatchRuleRow {
+  id: string;
+  user_id: string;
+  chain: "solana";
+  /** The session's own wallet when the rule was made. */
+  owner: string;
+  mint: string;
+  native: boolean;
+  symbol: string | null;
+  verified: boolean;
+  input_decimals: number;
+  output_mint: string;
+  output_decimals: number;
+  /** Base units, as text. */
+  amount: string;
+  max_shortfall_bps: number;
+  status: "active" | "paused";
+  state: "pending" | "within" | "over" | "no_route";
+  armed: boolean;
+  shortfall_bps: string | null;
+  valid_at: string | null;
+  evidence: Record<string, unknown> | null;
+  checked_at: string | null;
+  outcome:
+    | "valid"
+    | "stale_reference"
+    | "no_reference"
+    | "reference_error"
+    | "rate_limited"
+    | "quote_error"
+    | "stale_quote"
+    | "below_minimum"
+    | "balance_short"
+    | "balance_unknown"
+    | null;
+  outcome_detail: string | null;
+  balance: string | null;
+  balance_short: boolean;
+  balance_at: string | null;
+  next_due_at: string;
+  revision: number;
+  crossings: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One crossing of a watched size (0039), unique on (rule_id, crossing). */
+export interface ExitWatchNoticeRow {
+  id: string;
+  user_id: string;
+  rule_id: string | null;
+  crossing: number;
+  chain: "solana";
+  mint: string;
+  native: boolean;
+  symbol: string | null;
+  verified: boolean;
+  input_decimals: number;
+  output_decimals: number;
+  amount: string;
+  max_shortfall_bps: number;
+  state: "over" | "no_route";
+  shortfall_bps: string | null;
+  previous_shortfall_bps: string | null;
+  previous_valid_at: string | null;
+  evidence: Record<string, unknown>;
+  route: string;
+  observed_at: string;
+  created_at: string;
+  delivered_at: string | null;
+  channels: Record<string, unknown> | null;
+}
+
+export interface ExitWatchSelectionRow {
+  id: string;
+  user_id: string;
+  chain: "solana";
+  owner: string;
+  mint: string;
+  native: boolean;
+  symbol: string | null;
+  verified: boolean;
+  input_decimals: number;
+  output_mint: string;
+  output_decimals: number;
+  amount: string;
+  percents: number[];
+  check_digest: string;
+  checked_at: string;
+  tolerance_bps: string;
+  reference: Record<string, unknown>;
+  indicative: Record<string, unknown>;
+  reference_usd: string | null;
+  quoted_usd: string | null;
+  shortfall_bps: string | null;
+  within_tolerance: boolean | null;
+  balance: string;
+  balance_at: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface ExitWatchOrderRow {
+  id: string;
+  user_id: string;
+  selection_id: string;
+  owner: string;
+  input_mint: string;
+  output_mint: string;
+  in_amount: string;
+  out_amount: string;
+  min_out_amount: string | null;
+  slippage_bps: number | null;
+  price_impact_pct: string | null;
+  fee_bps: number | null;
+  fee_mint: string | null;
+  router: string | null;
+  route_labels: string[];
+  network_fees: Record<string, unknown> | null;
+  request_id: string;
+  quoted_at: string;
+  expires_at: string;
+  transaction_digest: string;
+  benchmark: Record<string, unknown> | null;
+  status: "previewed" | "submitting" | "submitted" | "failed";
+  signature: string | null;
+  submitted_at: string | null;
+  submitted_digest: string | null;
+  same_transaction: boolean | null;
+  outcome_at: string | null;
+  submit_error: string | null;
+  created_at: string;
+}
+
+/** An Exit Watch sale's settled on-chain outcome (0041): immutable, one per order and per signature. */
+export interface ExitWatchReceiptRow {
+  id: string;
+  user_id: string;
+  order_id: string;
+  selection_id: string;
+  signature: string;
+  owner: string;
+  status: "verified" | "failed" | "rejected" | "unsupported";
+  code: string | null;
+  input_mint: string;
+  output_mint: string;
+  input_debit: string | null;
+  output_credit: string | null;
+  fee_lamports: string | null;
+  rent_lamports: string | null;
+  other_sol_lamports: string | null;
+  movements: Record<string, unknown>[];
+  onchain_error: Record<string, unknown> | null;
+  transaction_digest: string | null;
+  slot: number | null;
+  block_time: string | null;
+  checked_at: string;
+  created_at: string;
+}
+
+export interface ExitWatchSnapshotRow {
+  id: string;
+  user_id: string;
+  chain: "solana";
+  mint: string;
+  native: boolean;
+  kind: "holding" | "sample";
+  sample_id: string | null;
+  output_mint: string;
+  output_decimals: number;
+  checked_at: string;
+  tolerance_bps: string;
+  /** The whole ExitCheck (lib/exitWatch/types.ts) as the server computed it. */
+  result: Record<string, unknown>;
+  result_sha256: string;
+  created_at: string;
+}
+
 export interface StrategyDesignRow {
   id: string;
   user_id: string;
@@ -1124,6 +1303,8 @@ export interface NotificationPreferencesRow {
   prediction_resolution_alerts: boolean;
   /** Percentage POINTS, not percent-of-percent. */
   prediction_move_threshold_points: number;
+  /** Telegram and push for Exit Watch alerts (0039). */
+  exit_watch_alerts: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1463,6 +1644,7 @@ export interface Database {
         | "prediction_order_updates"
         | "prediction_resolution_alerts"
         | "prediction_move_threshold_points"
+        | "exit_watch_alerts"
         | "price_alerts"
         | "liquidation_alerts"
         | "large_moves"
@@ -1560,6 +1742,39 @@ export interface Database {
       scout_fires: Table<ScoutFireRow, "id" | "reason" | "created_at">;
       poly_baskets: Table<PolyBasketRow, "id" | "created_at">;
       poly_basket_legs: Table<PolyBasketLegRow, "id" | "created_at">;
+      exit_watch_snapshots: Table<ExitWatchSnapshotRow, "id" | "chain" | "native" | "created_at">;
+      exit_watch_rules: Table<
+        ExitWatchRuleRow,
+        | "id"
+        | "chain"
+        | "native"
+        | "symbol"
+        | "verified"
+        | "status"
+        | "state"
+        | "armed"
+        | "shortfall_bps"
+        | "valid_at"
+        | "evidence"
+        | "checked_at"
+        | "outcome"
+        | "outcome_detail"
+        | "balance"
+        | "balance_short"
+        | "balance_at"
+        | "next_due_at"
+        | "revision"
+        | "crossings"
+        | "created_at"
+        | "updated_at"
+      >;
+      exit_watch_notices: Table<
+        ExitWatchNoticeRow,
+        "id" | "chain" | "native" | "symbol" | "verified" | "shortfall_bps" | "previous_shortfall_bps" | "previous_valid_at" | "created_at" | "delivered_at" | "channels"
+      >;
+      exit_watch_selections: Table<ExitWatchSelectionRow, "id" | "chain" | "native" | "verified" | "created_at">;
+      exit_watch_orders: Table<ExitWatchOrderRow, "id" | "route_labels" | "status" | "created_at">;
+      exit_watch_receipts: Table<ExitWatchReceiptRow, "id" | "movements" | "created_at">;
     };
     Views: Record<never, never>;
     Functions: {

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronDown, FlaskConical, Radio, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CoinMark } from "@/components/ui/CoinMark";
 import { DeltaText } from "@/components/ui/DeltaText";
+import { PriceSources } from "@/components/ui/PriceSources";
 import { Section, SectionControl } from "@/components/ui/Section";
 import type { WidgetProps } from "@/components/workspace/WidgetColumn";
 import { marketFor } from "@/lib/autotrade/rules";
@@ -220,9 +221,12 @@ function useMarketSignals() {
   );
   const ids = useMemo(() => assets.map((asset) => asset.id), [assets]);
   const feed = usePrices(ids);
+  /* A signal is the price against Pyth's EMA, so a row without one — a
+     stand-in, or a CoinGecko price Pyth did not also answer for — is no
+     signal, rather than "0.00% above". */
   const rows = assets.flatMap((asset) => {
     const row = feed.rows.get(asset.id);
-    return row ? [{ asset, row }] : [];
+    return row && row.emaPrice > 0 ? [{ asset, row }] : [];
   });
   const resolving =
     assets.length < LIVE_MARKETS.length || (rows.length === 0 && feed.status === "loading");
@@ -276,7 +280,7 @@ function MarketSignals({
       ) : (
         <div className="px-3 py-6 text-center">
           <p className="type-body-sm text-text-secondary">{t("Live prices are unavailable")}</p>
-          <p className="type-label mt-1 text-text-muted">{t("Check the Pyth connection, then retry.")}</p>
+          <p className="type-label mt-1 text-text-muted">{t("Check the price connection, then retry.")}</p>
           <Button className="mt-3" size="sm" variant="quiet" onClick={refreshPrices}>
             {t("Try again")}
           </Button>
@@ -494,7 +498,7 @@ function FeedLine({
   state: FeedHealth;
   at: string | null;
   now: number | null;
-  source: string | null;
+  source: ReactNode;
 }) {
   const t = useT();
   const words: Record<FeedHealth, string> = {
@@ -505,7 +509,7 @@ function FeedLine({
   };
   return (
     <p
-      title={source ?? undefined}
+      title={typeof source === "string" ? source : undefined}
       className="type-label flex min-w-0 items-center gap-1.5 overflow-hidden border-b border-border-subtle px-3 py-1.5 text-text-muted"
     >
       <Dot tone={HEALTH_TONE[state]} />
@@ -721,7 +725,7 @@ export function SignalsWidget({ open, onOpenChange, controls }: WidgetProps) {
           aria-labelledby="signals-tab-market"
           hidden={view !== "market"}
         >
-          <FeedLine state={marketState} at={market.feed.fetchedAt} now={now} source="Pyth" />
+          <FeedLine state={marketState} at={market.feed.fetchedAt} now={now} source={<PriceSources rows={market.feed.rows.values()} />} />
           <MarketSignals {...market} now={now} />
         </div>
         <div

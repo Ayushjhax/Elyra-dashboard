@@ -1,8 +1,8 @@
 import "server-only";
 
 import { assetsBySymbols, pythConfigured } from "@/lib/market/pyth/catalog";
-import { pricesForIds } from "@/lib/market/pyth/client";
-import type { PythAsset } from "@/lib/market/pyth/types";
+import { pricesForIds } from "@/lib/market/prices";
+import type { PythAsset, PythPrice } from "@/lib/market/pyth/types";
 import type { SourceNote, SpotHolding, WalletScope } from "@/lib/portfolio/types";
 import { normalizeCoinType, SUI_NAME, suiScopeId } from "@/lib/sui/chain";
 import { suiClient } from "@/lib/sui/client";
@@ -20,7 +20,7 @@ import { suiTokenByType } from "@/lib/sui/tokens";
    query, so unlisted coins are found here without a separate indexer —
    shown with the symbol their metadata claims, flagged unverified, never
    priced or counted (lib/sui/tokens.ts). Listed coins are priced through
-   Pyth, like everything else.
+   the price of record, like everything else.
 --------------------------------------------------------------------------- */
 
 const MAX_PAGES = 3;
@@ -77,21 +77,22 @@ export async function readSuiWallet(address: string): Promise<SuiWalletRead> {
     }),
   );
 
-  /* Prices for listed coins, from Pyth's crypto feeds only. */
+  /* Prices for listed coins, from the price of record — matched through
+     the catalogue's crypto feeds only, never a stock with the same ticker. */
   const listed = balances.map((entry) => suiTokenByType(entry.coinType)).filter((token) => token !== null);
   const assetBySymbol = new Map<string, PythAsset>();
-  const priceById = new Map<number, number>();
+  const priceById = new Map<number, PythPrice>();
   if (!pythConfigured()) {
-    notes.push({ scope: "pyth", reason: "PYTH_API_KEY is not set, so Sui balances are listed unpriced.", kind: "failed" });
+    notes.push({ scope: "prices", reason: "PYTH_API_KEY is not set, so the asset catalogue cannot be read and Sui balances are listed unpriced.", kind: "failed" });
   } else if (listed.length > 0) {
     try {
       const assets = await assetsBySymbols([...new Set(listed.map((token) => token.priceSymbol))]);
       for (const asset of assets) if (asset.assetType === "crypto") assetBySymbol.set(asset.symbol.toUpperCase(), asset);
       for (const row of await pricesForIds([...assetBySymbol.values()].map((asset) => asset.id))) {
-        if (Number.isFinite(row.price) && row.price > 0) priceById.set(row.id, row.price);
+        if (Number.isFinite(row.price) && row.price > 0) priceById.set(row.id, row);
       }
     } catch (error: unknown) {
-      notes.push({ scope: "pyth", reason: `Prices for Sui could not be read (${message(error, "Pyth unavailable")}).`, kind: "failed" });
+      notes.push({ scope: "prices", reason: `Prices for Sui could not be read (${message(error, "no price source answered")}).`, kind: "failed" });
     }
   }
 
@@ -107,7 +108,9 @@ export async function readSuiWallet(address: string): Promise<SuiWalletRead> {
         symbol: token.symbol,
         name: token.name,
         logo: asset?.logo ?? null,
-        priceUsd: asset === undefined ? null : (priceById.get(asset.id) ?? null),
+        priceUsd: asset === undefined ? null : (priceById.get(asset.id)?.price ?? null),
+        priceSource: asset === undefined ? null : (priceById.get(asset.id)?.source ?? (priceById.has(asset.id) ? "pyth" : null)),
+        pricedAt: asset === undefined ? null : (priceById.get(asset.id)?.publishedAt ?? null),
         verified: true,
         stable: token.stable,
       });

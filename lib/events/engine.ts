@@ -4,8 +4,9 @@ import { writeFromFacts } from "@/lib/arena/writer";
 import { defillamaHacks } from "@/lib/events/defillama";
 import { formatAmountUsd, hackItem, hackKey, historyItems, onThisDay, postableHacks, type RawHack } from "@/lib/events/feed";
 import { assetsBySymbols } from "@/lib/market/pyth/catalog";
-import { dayStatsForAssets } from "@/lib/market/pyth/change";
-import { pricesForIds } from "@/lib/market/pyth/client";
+import { dayStatsForAssets, type DayStats } from "@/lib/market/pyth/change";
+import { pricesWithStats } from "@/lib/market/prices";
+import { PRICE_SOURCE_NAME } from "@/lib/market/priceSource";
 import { serviceClient } from "@/lib/supabase/server";
 
 /* ---------------------------------------------------------------------------
@@ -136,24 +137,31 @@ export async function runEvents(now: number = Date.now()): Promise<EventsReport>
     const pending = MOVE_COINS.filter((coin) => !done.has(`move:${coin}:${day}`));
     if (pending.length > 0) {
       const assets = (await assetsBySymbols([...pending])).filter((asset) => asset.assetType === "crypto");
-      const [stats, prices] = await Promise.all([dayStatsForAssets(assets), pricesForIds(assets.map((asset) => asset.id))]);
+      /* The price of record, with CoinGecko's 24h window where it priced the
+         coin; the exchanges' window for any coin it did not. */
+      const record = await pricesWithStats(assets.map((asset) => asset.id));
+      const others = await dayStatsForAssets(assets.filter((asset) => !record.stats.has(asset.id))).catch(() => new Map<number, DayStats>());
       for (const asset of assets) {
-        const stat = stats.get(asset.id);
-        const price = prices.find((row) => row.id === asset.id)?.price;
-        if (stat === undefined || price === undefined || Math.abs(stat.change24hPct) < MOVE_PCT) continue;
-        const change = `${stat.change24hPct >= 0 ? "+" : ""}${stat.change24hPct.toFixed(1)}%`;
+        const stat = record.stats.get(asset.id) ?? others.get(asset.id);
+        const row = record.prices.find((entry) => entry.id === asset.id);
+        const pct = stat?.change24hPct ?? null;
+        if (stat === undefined || row === undefined || pct === null || Math.abs(pct) < MOVE_PCT) continue;
+        const price = row.price;
+        const change = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+        /* The sources travel with the post, so a saved post keeps what it was read from. */
         const facts = [
           `${asset.symbol} price: $${Number(price.toPrecision(6))}`,
           `Change over 24 hours: ${change}`,
           ...(stat.high24h !== null && stat.low24h !== null
             ? [`24-hour range: $${Number(stat.low24h.toPrecision(6))} to $${Number(stat.high24h.toPrecision(6))}`]
             : []),
+          `Price source: ${PRICE_SOURCE_NAME[row.source ?? "pyth"]}; 24-hour figures: ${PRICE_SOURCE_NAME[stat.source]}`,
         ];
         await post({
           post_key: `move:${asset.symbol}:${day}`,
           kind: "move",
           refers_to: null,
-          title: `${asset.symbol} ${stat.change24hPct >= 0 ? "up" : "down"} ${change.replace(/^[+-]/, "")} in a day`,
+          title: `${asset.symbol} ${pct >= 0 ? "up" : "down"} ${change.replace(/^[+-]/, "")} in a day`,
           task: "Write a post noting this large one-day move.",
           facts,
           fallback: `${asset.symbol} is ${change} over 24 hours, at $${Number(price.toPrecision(6))}.`,

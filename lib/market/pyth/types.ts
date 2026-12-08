@@ -1,7 +1,12 @@
 import type { SourceId } from "@/lib/market/types";
 
 /* ---------------------------------------------------------------------------
-   Pyth as the price source of truth.
+   Pyth's catalogue and price shapes.
+
+   Pyth's catalogue is the list of assets Elyra knows (`PythAsset`), and a
+   decoded price (`PythPrice`) is the shape every price takes, whoever
+   supplied it — CoinGecko is the price of record, and `source` names where
+   each row came from (lib/market/prices.ts).
 
    Deliberately not `server-only`: these are pure types plus one pure decode
    function, and the browser needs `PythAsset` to render a watchlist row. The
@@ -83,15 +88,23 @@ export interface PythPrice {
   /** When Pyth last updated the feed. */
   publishedAt: string;
   /**
-   * Where the price came from. Absent means Pyth. Anything else is a
-   * stand-in for a feed Pyth's plan does not cover (lib/market/pyth/standIn.ts):
-   * Yahoo's quote, or an exchange's last price for a refused coin. It is
-   * named wherever a source is shown.
+   * Where the price came from. Absent means Pyth. CoinGecko is Elyra's price
+   * of record (lib/market/prices.ts); Pyth answers where CoinGecko has no
+   * fresh price, and for a feed Pyth's plan does not cover there is a
+   * stand-in (lib/market/pyth/standIn.ts): Yahoo's quote, or an exchange's
+   * last price for a refused coin. It is named wherever a source is shown.
    */
   source?: PriceSource;
 }
 
-export type PriceSource = "pyth" | "yahoo" | SourceId;
+export type PriceSource = "coingecko" | "pyth" | "yahoo" | SourceId;
+
+/**
+ * What marked a wallet holding: a price source; Jupiter's price, the last
+ * resort for a Solana token (lib/solana/marks.ts); or Robinhood's own quote
+ * for a stock token no equity feed prices (lib/evm/stockTokens.ts).
+ */
+export type MarkSource = PriceSource | "jupiter" | "robinhood";
 
 /** Raw `/v1/latest_price` row, before decoding. */
 export interface RawPriceFeed {
@@ -178,23 +191,29 @@ export class PythError extends Error {
 export interface PriceRow {
   id: number;
   symbol: string;
-  /** From Pyth, or Yahoo's quote where Pyth's plan does not cover the feed (`source`). */
+  /** CoinGecko's, else Pyth's, else a stand-in's — `source` says which. */
   price: number;
-  /** Absent or "pyth" for Pyth; otherwise the stand-in it came from. */
+  /** Where the price came from. Absent means Pyth (rows from before sources were named). */
   source?: PriceSource;
-  /** From the exchange sources, null when none of them list the asset. */
+  /** Null when no source has a 24h figure for the asset. */
   change24hPct: number | null;
   /**
-   * The exchange sources' rolling 24h range and quote volume, for crypto
-   * only. Equities, metals and FX get a change from Yahoo but no range, so
-   * these are null there — and rendered as a dash, never as a guess.
+   * The rolling 24h range and volume: CoinGecko's (volume summed across the
+   * venues it tracks) where it priced the row, else the exchange sources'
+   * for crypto. Equities, metals and FX get a change from Yahoo but no
+   * range, so these are null there — and rendered as a dash, never a guess.
    */
   high24h: number | null;
   low24h: number | null;
   volume24h: number | null;
+  /** Where the 24h fields came from; null when none did. */
+  statsSource?: PriceSource | null;
+  /** Pyth's confidence interval and publisher count — 0 on a row Pyth did not price. */
   confidence: number;
+  /** Pyth's EMA price (about an hour's window); 0 when Pyth has none for the asset. */
   emaPrice: number;
   publisherCount: number;
   marketSession: string | null;
+  /** When the source last updated the price (CoinGecko's and Pyth's own timestamps). */
   publishedAt: string;
 }

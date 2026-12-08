@@ -23,12 +23,12 @@ vi.mock("@/lib/agent/providers/router", () => ({ route: async () => state.reply(
 vi.mock("@/lib/market/pyth/catalog", () => ({
   assetsBySymbols: async (symbols: string[]) => symbols.map((symbol, index) => ({ id: index + 1, symbol, assetType: "crypto" })),
 }));
-vi.mock("@/lib/market/pyth/client", () => ({
-  pricesForIds: async (ids: number[]) => ids.map((id) => ({ id, price: [0, 97000, 3500, 180][id] })),
+vi.mock("@/lib/market/prices", () => ({
+  pricesWithStats: async (ids: number[]) => ({ prices: ids.map((id) => ({ id, price: [0, 97000, 3500, 180][id], source: "coingecko" })), stats: new Map() }),
 }));
 vi.mock("@/lib/market/pyth/change", () => ({
   dayStatsForAssets: async (assets: Array<{ id: number; symbol: string }>) =>
-    new Map(assets.flatMap((asset) => (state.changes.has(asset.symbol) ? [[asset.id, { change24hPct: state.changes.get(asset.symbol), high24h: null, low24h: null, volume24h: null }]] : []))),
+    new Map(assets.flatMap((asset) => (state.changes.has(asset.symbol) ? [[asset.id, { change24hPct: state.changes.get(asset.symbol), high24h: null, low24h: null, volume24h: null, source: "binance" }]] : []))),
 }));
 
 const { runEvents } = await import("@/lib/events/engine");

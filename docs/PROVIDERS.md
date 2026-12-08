@@ -1,8 +1,10 @@
 # Data providers
 
 Every upstream is reduced to one envelope, one error taxonomy, and one
-freshness stamp. Above `lib/providers/` nothing knows whether a price came
-from Jupiter or Birdeye; below it nothing knows what a portfolio is.
+freshness stamp. Above `lib/providers/` nothing fetches a provider itself,
+but every price still says who priced it (`source`) and when (`observedAt`),
+so a screen and the agent can name it; below it nothing knows what a
+portfolio is.
 
 ## The two rules the layer exists to enforce
 
@@ -21,7 +23,7 @@ echoes a request into an error page would otherwise echo a key with it.
 
 | Provider | Capabilities | Auth | Verified against |
 | --- | --- | --- | --- |
-| Jupiter | `solana_price`, `swap_quote` | `JUPITER_API_KEY` header | live API |
+| Jupiter | `swap_quote`; `solana_price` only for a mint CoinGecko cannot price | `JUPITER_API_KEY` header | live API |
 | Birdeye | `solana_price`, `historical_price` | `BIRDEYE_API_KEY` header | live API |
 | Kamino | `defi_positions` | none | published OpenAPI + live call |
 | Raydium | pools and yields | none | live API v3 |
@@ -29,7 +31,7 @@ echoes a request into an error page would otherwise echo a key with it.
 | Binance | `candles`, `perp_positions` (public) | none | live spot + fapi |
 | Polymarket | markets, books, positions, activity | none | official OpenAPI specs + live |
 | DFlow | `swap_quote` | — | **not connected** |
-| CoinGecko | market cap, rank, FDV, supply, 24h/7d change (`lib/providers/coingecko.ts`) | none; optional `COINGECKO_API_KEY` demo header | live public API |
+| CoinGecko | **the price of record**: coin prices with their 24h window, volume, market cap, FDV and supply; a Solana mint's aggregate and on-chain (pool) price; rank and 7d change (`lib/providers/coingecko.ts`) | `COINGECKO_PRO_API_KEY` (`x-cg-pro-api-key`, pro-api host), else `COINGECKO_API_KEY` (`x-cg-demo-api-key`), else keyless with on-chain prices from GeckoTerminal's public API | official docs + live public API; the Pro host **not yet called with a key** |
 | Rugcheck | a Solana token's risk list and its own score (`lib/providers/rugcheck.ts`) | none | live public API |
 | Sunrise | tokenized-stock list, multi-route quotes, execute, RFQ orders (`lib/providers/sunrise.ts`, its own client: its error codes each say what to do next) | `SUNRISE_API_KEY` Bearer, issued on request | published OpenAPI + docs; **not yet called with a key** |
 
@@ -87,6 +89,24 @@ allocator cares about. Both travel, and the fee figure is the default.
 
 **Binance answers `200` with an error object for an unknown symbol**, not a
 404. Status alone does not establish that a call worked.
+
+**CoinGecko answers a ticker with whichever coin claims it.** `/coins/markets`
+keyed by symbol returns every coin with that symbol, and a token named
+after a major can outrank it on a quiet day. Coins are asked for only by
+CoinGecko id (`lib/market/coingecko/ids.ts`, matched to Pyth's feeds by
+name, ambiguous ones left out until reviewed) and a Solana token only by
+mint, and a quote whose symbol is not the feed's is dropped.
+
+**CoinGecko's `last_updated` is when it last refreshed the coin, not when
+anyone traded it.** It is carried as the price's time, and a price older than
+three minutes yields to Pyth's. Its on-chain prices arrive as strings, and
+`last_trade_timestamp` may be missing; then the time is when Elyra fetched
+it, marked as such (`observedBy: "fetch"`).
+
+**CoinGecko names a plan gap in its body as well as its status.** A 401 or
+403, or an error code for a plan's limit (10002, 10005, 10010–10012), rests
+that endpoint for 15 minutes; a 429 rests every CoinGecko read for a minute.
+Pyth answers meanwhile, labelled as Pyth.
 
 ## Polymarket traps
 

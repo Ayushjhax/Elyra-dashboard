@@ -366,6 +366,33 @@ describe("birdeye adapter", () => {
 });
 
 describe("router", () => {
+  /* CoinGecko is asked first, by mint. It is stubbed here so the fetch mock
+     below it speaks only for Jupiter and Birdeye; an empty answer is
+     CoinGecko not pricing the mint. */
+  type Quote = import("@/lib/market/coingecko/parse").TokenQuote;
+  const coingecko = (answer: { aggregate?: Quote[] | Error; onchain?: Quote[] | Error } = {}) => {
+    const reply = (value: Quote[] | Error | undefined) => async () => {
+      if (value instanceof Error) throw value;
+      return new Map((value ?? []).map((quote) => [quote.address, quote]));
+    };
+    const calls = { aggregate: vi.fn(reply(answer.aggregate)), onchain: vi.fn(reply(answer.onchain)) };
+    vi.doMock("@/lib/providers/coingecko", () => ({ coingeckoTokenPrices: calls.aggregate, coingeckoOnchainPrices: calls.onchain }));
+    return calls;
+  };
+  const quote = (extra: Partial<Quote> = {}): Quote => ({
+    address: MINT,
+    priceUsd: 96.5,
+    change24hPct: -5,
+    observedAt: new Date().toISOString(),
+    observedBy: "provider",
+    basis: "aggregate",
+    ...extra,
+  });
+
+  afterEach(() => {
+    vi.doUnmock("@/lib/providers/coingecko");
+  });
+
   it("does not offer Birdeye for capabilities its plan excludes", async () => {
     const { providersFor } = await import("@/lib/providers/router");
     /* Spending a round trip to be told something already known is exactly
@@ -374,7 +401,52 @@ describe("router", () => {
     expect(providersFor("solana_price")).toContain("jupiter");
   });
 
+  it("prices a mint from CoinGecko first, with its source and time, and never asks Jupiter", async () => {
+    const at = new Date(Date.now() - 30_000).toISOString();
+    const calls = coingecko({ aggregate: [quote({ observedAt: at })] });
+    const { routePrices } = await import("@/lib/providers/router");
+
+    const result = await routePrices([MINT]);
+    expect(result.ok).toBe(true);
+    expect(result.data?.[0]).toMatchObject({ id: MINT, usdPrice: 96.5, source: "coingecko", observedAt: at });
+    expect(calls.onchain).toHaveBeenCalledWith("solana", []);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks CoinGecko's on-chain price when its aggregate is stale", async () => {
+    const stale = new Date(Date.now() - 10 * 60_000).toISOString();
+    const calls = coingecko({ aggregate: [quote({ observedAt: stale })], onchain: [quote({ priceUsd: 97.1, basis: "onchain" })] });
+    const { routePrices } = await import("@/lib/providers/router");
+
+    const result = await routePrices([MINT]);
+    expect(calls.onchain).toHaveBeenCalledWith("solana", [MINT]);
+    expect(result.data?.[0]).toMatchObject({ usdPrice: 97.1, source: "coingecko" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Jupiter, named as Jupiter's, while CoinGecko is rate-limited", async () => {
+    coingecko({ aggregate: new Error("429"), onchain: new Error("429") });
+    fetchMock.mockResolvedValue(jsonResponse(OK_PRICE));
+    const { routePrices } = await import("@/lib/providers/router");
+
+    const result = await routePrices([MINT]);
+    expect(result.ok).toBe(true);
+    expect(result.data?.[0]).toMatchObject({ usdPrice: 96.76, source: "jupiter" });
+  });
+
+  it("keeps a stale CoinGecko price, with its own time, when no fallback can price the mint", async () => {
+    const stale = new Date(Date.now() - 10 * 60_000).toISOString();
+    coingecko({ aggregate: [quote({ observedAt: stale })] });
+    fetchMock.mockResolvedValue(jsonResponse({}, 500));
+    const { routePrices } = await import("@/lib/providers/router");
+
+    const result = await routePrices([MINT]);
+    expect(result.ok).toBe(true);
+    expect(result.data?.[0]).toMatchObject({ usdPrice: 96.5, source: "coingecko", observedAt: stale });
+  });
+
   it("falls back to Birdeye for a mint Jupiter could not price", async () => {
+    coingecko();
     fetchMock
       .mockResolvedValueOnce(jsonResponse({}))
       .mockResolvedValueOnce(jsonResponse({ success: true, data: { value: 1.23 } }));
@@ -382,10 +454,11 @@ describe("router", () => {
 
     const result = await routePrices([MINT]);
     expect(result.ok).toBe(true);
-    expect(result.data?.[0].usdPrice).toBe(1.23);
+    expect(result.data?.[0]).toMatchObject({ usdPrice: 1.23, source: "birdeye" });
   });
 
   it("fails rather than inventing a price when every provider is down", async () => {
+    coingecko({ aggregate: new Error("down"), onchain: new Error("down") });
     fetchMock.mockResolvedValue(jsonResponse({}, 500));
     const { routePrices } = await import("@/lib/providers/router");
 
@@ -395,6 +468,7 @@ describe("router", () => {
   });
 
   it("reports partial coverage when only some mints priced", async () => {
+    coingecko();
     fetchMock.mockResolvedValue(jsonResponse(OK_PRICE));
     const { routePrices } = await import("@/lib/providers/router");
 
@@ -404,13 +478,16 @@ describe("router", () => {
     expect(result.data).toHaveLength(1);
   });
 
-  it("refuses when no price provider is configured at all", async () => {
+  it("refuses, naming the missing keys, when CoinGecko has no price and no fallback is configured", async () => {
     delete process.env.JUPITER_API_KEY;
     delete process.env.BIRDEYE_API_KEY;
     vi.resetModules();
+    coingecko();
     const { routePrices } = await import("@/lib/providers/router");
 
     const result = await routePrices([MINT]);
-    expect(result.error?.code).toBe("AUTH");
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("UPSTREAM_UNAVAILABLE");
+    expect(result.error?.message).toMatch(/JUPITER_API_KEY or BIRDEYE_API_KEY/);
   });
 });

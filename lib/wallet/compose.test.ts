@@ -13,6 +13,8 @@ function meta(mint: string, symbol: string, usdPrice: number | null): TokenMeta 
     name: symbol,
     decimals: 6,
     usdPrice,
+    priceSource: usdPrice === null ? null : "coingecko",
+    pricedAt: usdPrice === null ? null : "2026-12-08T00:00:00.000Z",
     icon: null,
     /* `resolveTokens` only ever returns verified mints — an unverified one is
        absent from the map, which is what the composer keys off. */

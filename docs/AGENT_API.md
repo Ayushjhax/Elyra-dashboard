@@ -71,7 +71,8 @@ The REST call returns one of these:
 
 **Market data** (every key):
 
-- Prices from Pyth: crypto, US and Asian equities, FX and metals.
+- Prices of record, each with its source and time: CoinGecko for crypto,
+  with Pyth as the fallback and for US and Asian equities, FX and metals.
 - Candle summaries, perpetual funding and open interest.
 - Polymarket events, markets, order books, history, execution estimates and
   Elyra's prediction signals and strategy backtests.

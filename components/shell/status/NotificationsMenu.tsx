@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardCheck,
+  DoorOpen,
   Radar,
   RefreshCw,
   Settings,
@@ -25,6 +26,7 @@ import {
   type NotificationItem,
 } from "@/lib/activity/notifications";
 import { useAccountEvents, type AccountFeed } from "@/lib/activity/useAccountEvents";
+import { useExitWatchNotifications } from "@/lib/exitWatch/useWatchNotices";
 import { useInsiderNotifications } from "@/lib/insider/useInsider";
 import { formatRelativeTime } from "@/lib/format";
 import { useElyraStore } from "@/lib/store";
@@ -56,6 +58,7 @@ const CATEGORY: Record<NotificationCategory, { icon: LucideIcon; tone: string; l
   failed: { icon: CircleAlert, tone: "text-negative", label: msg("Failure") },
   agent: { icon: Sparkles, tone: "text-agent-accent", label: "Elyra" },
   insider: { icon: Radar, tone: "text-caution", label: msg("Insider watch") },
+  exitWatch: { icon: DoorOpen, tone: "text-caution", label: msg("Exit Watch") },
 };
 
 function absolute(iso: string, locale: Locale): string {
@@ -161,8 +164,12 @@ function Row({
 }
 
 export function NotificationsMenu() {
-  /* Insider watch is merged in here, on the website only (lib/insider). */
-  return <NotificationsMenuView feed={useAccountEvents()} extra={useInsiderNotifications()} />;
+  /* Insider watch (lib/insider) and Exit Watch's crossings (lib/exitWatch)
+     are merged in here, on the website. */
+  const insider = useInsiderNotifications();
+  const exitWatch = useExitWatchNotifications();
+  const extra = useMemo(() => [...insider, ...exitWatch], [insider, exitWatch]);
+  return <NotificationsMenuView feed={useAccountEvents()} extra={extra} />;
 }
 
 const NO_EXTRA: NotificationItem[] = [];

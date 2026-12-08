@@ -8,7 +8,8 @@ import { CoinMark } from "@/components/ui/CoinMark";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { orderBalances, venueLabel, type BalanceGrouping } from "@/lib/assets/derive";
 import { evmTokenUrl } from "@/lib/evm/chains";
-import { formatPrice, formatPriceUsd, truncateMiddle } from "@/lib/format";
+import { formatPrice, formatPriceUsd, formatTimestamp, truncateMiddle } from "@/lib/format";
+import { MARK_SOURCE_NAME } from "@/lib/market/priceSource";
 import { evmChainOf } from "@/lib/portfolio/chain";
 import { isSolanaAddress, txExplorerUrl } from "@/lib/solana/address";
 import { useMinute } from "@/lib/useClock";
@@ -155,7 +156,19 @@ export function BalancesTable({
             —
           </span>
         ) : (
-          <span className="tabular-nums text-text-secondary">{formatPriceUsd(row.priceUsd)}</span>
+          <span
+            className="tabular-nums text-text-secondary"
+            /* Which source priced it and when — CoinGecko as the price of record, else its fallback. */
+            title={
+              row.priceSource
+                ? row.pricedAt
+                  ? t("Priced by {source}, {time}", { source: MARK_SOURCE_NAME[row.priceSource], time: formatTimestamp(row.pricedAt, t.locale) })
+                  : t("Priced by {source}", { source: MARK_SOURCE_NAME[row.priceSource] })
+                : undefined
+            }
+          >
+            {formatPriceUsd(row.priceUsd)}
+          </span>
         ),
     },
     {

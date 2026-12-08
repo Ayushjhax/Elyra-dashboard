@@ -5,7 +5,8 @@ import { safetyReport, sentimentScore, vixRegime, type SafetyReport, type Sentim
 import { cached } from "@/lib/market/cache";
 import { fetchJson } from "@/lib/market/http";
 import { catalogue } from "@/lib/market/pyth/catalog";
-import { pricesForIds, pricesForSymbols } from "@/lib/market/pyth/client";
+import { pricesForIds, pricesForSymbols } from "@/lib/market/prices";
+import type { PriceSource } from "@/lib/market/pyth/types";
 import { readMint } from "@/lib/passport/server";
 import { mintControls } from "@/lib/passport/derive";
 import { coingeckoIdFor, coingeckoMarkets } from "@/lib/providers/coingecko";
@@ -22,7 +23,8 @@ import { assetByMint, assetFor } from "@/lib/trade";
    and names every one; each source fails on its own and the result says
    which is missing rather than filling the gap.
 
-   Price of record stays Pyth's, as everywhere in Elyra. CoinGecko supplies
+   The price is Elyra's price of record (CoinGecko, else Pyth), with its
+   source and time named, as everywhere in Elyra. CoinGecko supplies
    what a price feed does not — market cap, rank, FDV, supply — and Jupiter
    what only the chain knows about a Solana token: holders, liquidity,
    flows, authorities.
@@ -55,7 +57,7 @@ export interface TokenOverview {
   symbol: string | null;
   mint: string | null;
   /** Pyth's price, Elyra's price of record, where Pyth carries the coin. */
-  price: { usd: number; source: "pyth" } | null;
+  price: { usd: number; source: PriceSource; at: string } | null;
   market: (CoinMarket & { source: "coingecko" }) | null;
   onSolana: (SolanaTokenStats & { source: "jupiter" }) | null;
   notes: string[];
@@ -74,7 +76,7 @@ export async function tokenOverview(query: string): Promise<TokenOverview> {
     symbol === null ? Promise.resolve(null) : settle(coingeckoIdFor(symbol)),
   ]);
   const resolvedSymbol = symbol ?? onSolana?.symbol ?? null;
-  const [markets, pyth] = await Promise.all([
+  const [markets, recorded] = await Promise.all([
     coin === null ? Promise.resolve(null) : settle(coingeckoMarkets([coin.id])),
     resolvedSymbol === null ? Promise.resolve(null) : settle(pricesForSymbols([resolvedSymbol])),
   ]);
@@ -83,14 +85,14 @@ export async function tokenOverview(query: string): Promise<TokenOverview> {
   if (symbol !== null && coin === null) notes.push(`CoinGecko lists no coin with the symbol ${symbol}.`);
   if (byMint && symbol === null) notes.push("This mint is not on Elyra's verified list: the name and symbol are what its listing claims, not a check of who issued it.");
   const market = markets?.[0] ?? null;
-  const pythPrice = pyth?.find((row) => Number.isFinite(row.price) && row.price > 0)?.price ?? null;
+  const priced = recorded?.find((row) => Number.isFinite(row.price) && row.price > 0) ?? null;
 
   return {
     query: trimmed,
     name: market?.name ?? onSolana?.name ?? null,
     symbol: resolvedSymbol,
     mint,
-    price: pythPrice === null ? null : { usd: pythPrice, source: "pyth" },
+    price: priced === null ? null : { usd: priced.price, source: priced.source ?? "pyth", at: priced.publishedAt },
     market: market === null ? null : { ...market, source: "coingecko" },
     onSolana: onSolana === null ? null : { ...onSolana, source: "jupiter" },
     notes,
@@ -248,7 +250,7 @@ export interface MacroRow {
   unit: "USD" | "%" | "index";
   changePct: number | null;
   /** Where the level came from; the change is always against Yahoo's previous close. */
-  source: "pyth" | "yahoo" | null;
+  source: PriceSource | null;
   session: string | null;
 }
 
@@ -268,7 +270,7 @@ async function yahooQuote(symbol: string): Promise<Quote | null> {
 
 export async function macroSnapshot(): Promise<{ rows: MacroRow[]; vix: { level: number; regime: ReturnType<typeof vixRegime> } | null; notes: string[]; asOf: string }> {
   const notes: string[] = [];
-  const pythPrices = new Map<string, { price: number; session: string | null }>();
+  const pythPrices = new Map<string, { price: number; session: string | null; source: PriceSource }>();
   try {
     const { byPythSymbol } = await catalogue();
     const assets = MACRO_SERIES.flatMap((series) => {
@@ -278,10 +280,10 @@ export async function macroSnapshot(): Promise<{ rows: MacroRow[]; vix: { level:
     const prices = await pricesForIds(assets.map(([, asset]) => asset.id));
     for (const [key, asset] of assets) {
       const price = prices.find((row) => row.id === asset.id);
-      if (price !== undefined && Number.isFinite(price.price) && price.price > 0) pythPrices.set(key, { price: price.price, session: price.marketSession });
+      if (price !== undefined && Number.isFinite(price.price) && price.price > 0) pythPrices.set(key, { price: price.price, session: price.marketSession, source: price.source ?? "pyth" });
     }
   } catch {
-    notes.push("Pyth could not be read; levels come from Yahoo Finance.");
+    notes.push("The price of record could not be read; levels come from Yahoo Finance.");
   }
   const quotes = await Promise.all(MACRO_SERIES.map((series) => settle(yahooQuote(series.yahoo))));
   const rows = MACRO_SERIES.map((series, index): MacroRow => {
@@ -294,7 +296,8 @@ export async function macroSnapshot(): Promise<{ rows: MacroRow[]; vix: { level:
       value: value === null ? null : Math.round(value * 1000) / 1000,
       unit: series.unit ?? (series.key === "VIX" || series.key === "DXY" ? "index" : "USD"),
       changePct: quote?.changePct === null || quote?.changePct === undefined ? null : Math.round(quote.changePct * 100) / 100,
-      source: pyth !== undefined ? "pyth" : quote !== null ? "yahoo" : null,
+      /* The source that actually priced it — a refused Pyth feed stands in with Yahoo, and says so. */
+      source: pyth !== undefined ? pyth.source : quote !== null ? "yahoo" : null,
       session: pyth?.session ?? null,
     };
   });

@@ -15,7 +15,9 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { isSolanaAddress, txExplorerUrl } from "@/lib/solana/address";
 import { truncateMiddle } from "@/lib/format";
 import { useAuthedFetch } from "@/lib/useAuthedFetch";
-import { buildSwap, runSwap, type BuiltSwap, type PlacedOrder } from "@/lib/wallet/runSwap";
+import { buildSwap, runSwap, type BuiltSwap, type PlacedOrder, type SubmittedSale } from "@/lib/wallet/runSwap";
+import { SaleContext, type SaleState } from "@/components/exitWatch/SaleContext";
+import { isLinkRefusal, requestMatches, type LinkRefusal, type SaleSelection } from "@/lib/exitWatch/sale";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/translate";
@@ -36,6 +38,13 @@ import { msg } from "@/lib/i18n/translate";
    it from the chain and refuses it until the person ticks that they have
    checked it; its Asset Passport is one tap away, and the quote carries its
    live mint controls as warnings.
+
+   Opened from an Exit Watch check (`exitWatch`), it is this same dialog,
+   filled with the chosen size, with the check's estimate shown above as
+   context. While the request is still exactly that size, it names the
+   selection, so the server holds it to the size, reads the balance again
+   and records the order it builds (lib/exitWatch/sale.ts). Change the size
+   or the token and it is an ordinary swap again, not linked.
 --------------------------------------------------------------------------- */
 
 const OTHER = "__other";
@@ -83,6 +92,7 @@ export function SwapDialog({
   initialTo = "USDC",
   initialAmount = "",
   onExecuted,
+  exitWatch,
 }: {
   address: string | null;
   onClose: () => void;
@@ -92,7 +102,10 @@ export function SwapDialog({
   initialTo?: string;
   initialAmount?: string;
   /** Called once the swap has landed and returned its signature. */
-  onExecuted?: (signature: string) => void;
+  /** Called once a swap lands; an Exit Watch sale also passes what Exit Watch recorded of it. */
+  onExecuted?: (signature: string, exitWatch: SubmittedSale | null) => void;
+  /** A sale reviewed from Exit Watch: the dialog links its order to this selection while the request matches it. */
+  exitWatch?: SaleSelection;
 }) {
   const t = useT();
   const { wallets } = useWallets();
@@ -120,6 +133,10 @@ export function SwapDialog({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
+  /* Exit Watch: whether the person keeps the link, a refusal to link, and what was kept of a sent sale. */
+  const [keepLink, setKeepLink] = useState(exitWatch !== undefined);
+  const [refusal, setRefusal] = useState<{ code: LinkRefusal; available: string | null } | null>(null);
+  const [kept, setKept] = useState<SubmittedSale | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,6 +158,13 @@ export function SwapDialog({
   const restricted = useMemo(() => new Set(groups.filter((group) => group.eligibility === "sunrise").flatMap((group) => group.symbols)), [groups]);
   /* Asked when a stock is picked, or when the server found one by its mint. */
   const needsEligibility = restricted.has(fromSymbol) || restricted.has(toSymbol) || askedEligibility;
+  const matchesSale =
+    exitWatch !== undefined &&
+    requestMatches(
+      { fromSymbol: sellsOther ? "" : fromSymbol, toSymbol: buysOther ? "" : toSymbol, ...(sellsOther ? { fromMint } : {}), ...(buysOther ? { toMint } : {}), amount },
+      exitWatch,
+    );
+  const linking = keepLink && matchesSale && exitWatch !== undefined;
   const request = useMemo(
     () => ({
       fromSymbol: sellsOther ? "" : fromSymbol,
@@ -150,18 +174,22 @@ export function SwapDialog({
       ...(buysOther ? { toMint: toMint.trim() } : {}),
       acknowledgeUnverified: (sellsOther || buysOther) && acknowledged,
       confirmEligible: needsEligibility && eligible,
+      ...(linking ? { exitWatchSelection: exitWatch.id } : {}),
     }),
-    [sellsOther, buysOther, fromSymbol, toSymbol, fromMint, toMint, amount, acknowledged, needsEligibility, eligible],
+    [sellsOther, buysOther, fromSymbol, toSymbol, fromMint, toMint, amount, acknowledged, needsEligibility, eligible, linking, exitWatch],
   );
 
   const onQuote = useCallback(() => {
     setError(null);
     setSignature(null);
     setQuoting(true);
+    setRefusal(null);
     void buildSwap(authedFetch, request)
       .then((payload) => {
         if (payload.error !== undefined) {
-          setError(payload.error);
+          /* A refusal to link the Exit Watch sale is shown with the sale, with a way to swap without it. */
+          if (request.exitWatchSelection !== undefined && isLinkRefusal(payload.code)) setRefusal({ code: payload.code, available: payload.available ?? null });
+          else setError(payload.error);
           if (payload.eligibility === "unconfirmed") setAskedEligibility(true);
         } else setQuote(payload);
       })
@@ -214,7 +242,11 @@ export function SwapDialog({
         if (result.ok) {
           setSignature(result.signature);
           setOrder(result.order);
-          onExecuted?.(result.signature);
+          setKept(result.exitWatch ?? null);
+          onExecuted?.(result.signature, result.exitWatch ?? null);
+        } else if (request.exitWatchSelection !== undefined && isLinkRefusal(result.code)) {
+          setQuote(null);
+          setRefusal({ code: result.code, available: null });
         } else {
           setError(result.error);
         }
@@ -233,6 +265,29 @@ export function SwapDialog({
     address !== null &&
     !working;
   const ready = quote?.action?.readiness === "ready";
+  const saleState: SaleState | null =
+    exitWatch === undefined
+      ? null
+      : !keepLink
+        ? { kind: "off" }
+        : !matchesSale
+          ? { kind: "changed" }
+          : refusal !== null
+            ? { kind: "refused", code: refusal.code, available: refusal.available }
+            : quote?.exitWatch !== undefined
+              ? { kind: "quoted", link: quote.exitWatch }
+              : { kind: "ready" };
+  const restoreSale = () => {
+    if (exitWatch === undefined) return;
+    const byMint = exitWatch.swap.from !== "SOL" && exitWatch.swap.from === exitWatch.mint;
+    setFromSymbol(byMint ? OTHER : exitWatch.swap.from);
+    setFromMint(byMint ? exitWatch.mint : "");
+    setToSymbol("USDC");
+    setToMint("");
+    setAmount(exitWatch.swap.amount);
+    setQuote(null);
+    setRefusal(null);
+  };
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -249,6 +304,22 @@ export function SwapDialog({
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
           {signature === null ? (
             <>
+              {exitWatch !== undefined && saleState !== null && (
+                <SaleContext
+                  selection={exitWatch}
+                  state={saleState}
+                  onRestore={restoreSale}
+                  onUnlink={() => {
+                    setKeepLink(false);
+                    setRefusal(null);
+                    setQuote(null);
+                  }}
+                  onRelink={() => {
+                    setKeepLink(true);
+                    setQuote(null);
+                  }}
+                />
+              )}
               <div data-amount-field className="flex flex-col gap-2 rounded-card border border-border-subtle bg-surface-raised p-3">
                 <div className="flex items-center gap-2">
                   <input
@@ -397,6 +468,11 @@ export function SwapDialog({
               {order !== null && (
                 <p className="type-label text-text-secondary" aria-live="polite">
                   {t(ORDER_WORDS[order.status] ?? msg("Placed. Waiting for a market maker to fill it."))}
+                </p>
+              )}
+              {kept !== null && (
+                <p className="type-label text-text-secondary">
+                  {t("Exit Watch kept this sale's order and signature to check what you received.")}
                 </p>
               )}
               <a

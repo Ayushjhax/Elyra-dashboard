@@ -1,4 +1,5 @@
 import { EVM_CHAINS, isEvmAddress, type EvmChainKey } from "@/lib/evm/chains";
+import type { MarkSource } from "@/lib/market/pyth/types";
 import type { SpotHolding } from "@/lib/portfolio/types";
 
 /* ---------------------------------------------------------------------------
@@ -145,6 +146,9 @@ export interface TokenBalanceRead {
   stable: boolean;
   /** USD per token, or null when nothing prices it. */
   priceUsd: number | null;
+  /** Which source priced it and when (see `SpotHolding.priceSource`). */
+  priceSource?: MarkSource | null;
+  pricedAt?: string | null;
   /** See `SpotHolding.marketSymbol`. */
   marketSymbol?: string | null;
   stockToken?: { ticker: string; multiplier: number };
@@ -164,6 +168,9 @@ export interface EvmWalletInput {
   nativeRaw: bigint;
   /** ETH/USD, or null when unavailable. */
   ethUsd: number | null;
+  /** Which source priced the gas coin, and when. */
+  ethPriceSource?: MarkSource | null;
+  ethPricedAt?: string | null;
   ethLogo: string | null;
   tokens: TokenBalanceRead[];
 }
@@ -230,6 +237,8 @@ export function evmWalletRows(input: EvmWalletInput): EvmWalletRows {
         quantity: eth,
         decimals: 18,
         priceUsd: input.ethUsd,
+        priceSource: input.ethUsd === null ? null : (input.ethPriceSource ?? null),
+        pricedAt: input.ethUsd === null ? null : (input.ethPricedAt ?? null),
         valueUsd: value,
         liquid: false,
       });
@@ -277,6 +286,8 @@ export function evmWalletRows(input: EvmWalletInput): EvmWalletRows {
       quantity,
       decimals: token.decimals,
       priceUsd: token.priceUsd,
+      priceSource: token.priceUsd === null ? null : (token.priceSource ?? null),
+      pricedAt: token.priceUsd === null ? null : (token.pricedAt ?? null),
       valueUsd: value,
       liquid: token.stable,
       ...(token.marketSymbol !== undefined ? { marketSymbol: token.marketSymbol } : {}),

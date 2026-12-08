@@ -66,7 +66,7 @@ export const tokenOverviewTool: RegisteredTool = {
   def: {
     name: "token_overview",
     description:
-      "One token's whole picture, or several side by side: Pyth's price (Elyra's price of record); CoinGecko's 24h and 7d " +
+      "One token's whole picture, or several side by side: Elyra's price of record (CoinGecko, else Pyth — the source and time are named); CoinGecko's 24h and 7d " +
       "change, market cap and rank, FDV, 24h volume, circulating, total and max supply, all-time high; and for a Solana " +
       "token, Jupiter's on-chain view — holders and their 24h change, liquidity, 24h buy and sell volume, traders, net " +
       "buyers, the top holders' share, mint and freeze authority, an organic-activity score, and its website, X, " +
@@ -166,8 +166,8 @@ export const macroSnapshotTool: RegisteredTool = {
     description:
       "US markets and macro now: the S&P 500 (SPY), Nasdaq 100 (QQQ), Dow Jones (DIA), the VIX with its conventional " +
       "regime (calm, normal, elevated, high fear), gold, WTI oil, the US Dollar Index and the US 10-year Treasury yield, " +
-      "each with its change against the previous close. Levels are Pyth's where Pyth carries the series, else Yahoo " +
-      "Finance's. For one stock (AAPL, TSLA, NVDA) use get_market_snapshot instead.",
+      "each with its change against the previous close. Levels are Pyth's where Pyth carries the series (CoinGecko prices none " +
+      "of these), else Yahoo Finance's. For one stock (AAPL, TSLA, NVDA) use get_market_snapshot instead.",
     parameters: { type: "object", properties: {} },
   },
   async execute() {

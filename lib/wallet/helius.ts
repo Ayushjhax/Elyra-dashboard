@@ -75,7 +75,7 @@ export async function describeSignatures(
           }
         }
       }
-      const known = await resolveTokens([...mints]);
+      const known = await resolveTokens([...mints], { priced: false });
       const labels = new Map<string, TokenLabel>(
         [...known].map(([mint, meta]) => [mint, { symbol: meta.symbol, icon: meta.icon }]),
       );

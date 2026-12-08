@@ -1,3 +1,4 @@
+import { PRICE_SOURCE_NAME } from "@/lib/market/priceSource";
 import type { TokenOverview, MacroRow } from "@/lib/analysis/server";
 import type { SafetyReport } from "@/lib/analysis/score";
 import type { ArenaResponse } from "@/lib/arena/types";
@@ -266,7 +267,7 @@ export function renderTokenOverview(overview: TokenOverview): View {
   const solana = overview.onSolana;
   const lines = [
     `<b>${name}</b>`,
-    overview.price === null ? "No Pyth price." : `Price ${formatPriceUsd(overview.price.usd)} (Pyth)`,
+    overview.price === null ? "No price right now." : `Price ${formatPriceUsd(overview.price.usd)} (${PRICE_SOURCE_NAME[overview.price.source]})`,
     market === null
       ? null
       : [

@@ -555,4 +555,6 @@ export const assets: Messages = {
     "你的资产会显示在这里",
   "Your venues":
     "你的交易平台",
+  "Exit Watch kept this sale's order and signature to check what you received.":
+    "Exit Watch 已保存这笔卖出的订单和签名，用于核对你收到的金额。",
 };

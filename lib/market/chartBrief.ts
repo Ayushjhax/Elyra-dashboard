@@ -11,7 +11,8 @@ import {
 } from "@/lib/market/chartFacts";
 import type { PivotLevels } from "@/lib/market/levels";
 import { priceDecimals } from "@/lib/market/precision";
-import type { PriceRow, PriceSource } from "@/lib/market/pyth/types";
+import type { PriceRow } from "@/lib/market/pyth/types";
+import { PRICE_SOURCE_NAME } from "@/lib/market/priceSource";
 import type { Interval } from "@/lib/types";
 
 /* ---------------------------------------------------------------------------
@@ -26,15 +27,6 @@ import type { Interval } from "@/lib/types";
 
    Facts only: no line says what price will do or what to trade.
 --------------------------------------------------------------------------- */
-
-/** Each price source's own name, untranslated. */
-const QUOTE_SOURCE_NAME: Record<PriceSource, string> = {
-  pyth: "Pyth",
-  yahoo: "Yahoo Finance",
-  binance: "Binance",
-  okx: "OKX",
-  hyperliquid: "Hyperliquid",
-};
 
 export type LeadLevel =
   | {
@@ -163,7 +155,7 @@ export function legendSource(
   now: number | null,
   t: Translator = englishTranslator,
 ): string {
-  const parts = [t("{source} quote", { source: QUOTE_SOURCE_NAME[row.source ?? "pyth"] })];
+  const parts = [t("{source} quote", { source: PRICE_SOURCE_NAME[row.source ?? "pyth"] })];
   if (facts.source !== null) {
     parts.push(t("{source} {interval} candles", { source: CANDLE_SOURCE_NAME[facts.source], interval: intervalLabel(interval) }));
   }

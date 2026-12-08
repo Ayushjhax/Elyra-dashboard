@@ -99,9 +99,10 @@ export function useMarketSignals(active = true) {
   );
   const ids = useMemo(() => (active ? assets.map((asset) => asset.id) : []), [assets, active]);
   const feed = usePrices(ids);
+  /* A signal is the price against Pyth's EMA; a row without one is no signal, rather than "0.00% above". */
   const rows = assets.flatMap((asset) => {
     const row = feed.rows.get(asset.id);
-    return row ? [{ asset, row }] : [];
+    return row && row.emaPrice > 0 ? [{ asset, row }] : [];
   });
   const resolving = assets.length < LIVE_MARKETS.length || (rows.length === 0 && feed.status === "loading");
   const health = priceHealth(feed.status, rows.length > 0);

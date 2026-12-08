@@ -39,7 +39,7 @@ vi.mock("expo-server-sdk", () => ({
 vi.mock("@/lib/providers/binance-public", () => ({
   binanceTicker: async () => ({ ok: true, data: { lastPrice: state.binancePrice, change24hPct: 0 } }),
 }));
-vi.mock("@/lib/market/pyth/client", () => ({
+vi.mock("@/lib/market/prices", () => ({
   pricesForSymbols: async (symbols: string[]) =>
     symbols.map((symbol) => ({ symbol, price: state.price })),
 }));
@@ -204,7 +204,7 @@ describe("channels", () => {
 });
 
 describe("the delivery pass", () => {
-  it("evaluates a price alert against Pyth, the same feed shown when it was set", async () => {
+  it("evaluates a price alert against the price of record, the same price shown when it was set", async () => {
     preferences(USER_A, true);
     device(USER_A);
     crossingAlert(USER_A);

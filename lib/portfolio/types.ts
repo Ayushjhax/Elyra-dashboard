@@ -20,6 +20,8 @@
 --------------------------------------------------------------------------- */
 
 /** Where a holding or position lives. Free-form: venues are added often. */
+import type { MarkSource } from "@/lib/market/pyth/types";
+
 export type Venue = "wallet" | "hyperliquid" | "binance" | "okx" | (string & {});
 
 /** Which surface produced a figure, for allocation by strategy. */
@@ -56,6 +58,13 @@ export interface SpotHolding {
   quantity: number;
   decimals: number;
   priceUsd: number | null;
+  /**
+   * Which source priced the holding and when it observed the price — CoinGecko
+   * as the price of record, else its fallback (lib/market/prices.ts,
+   * lib/solana/marks.ts). Absent on paths that do not say, null when unpriced.
+   */
+  priceSource?: MarkSource | null;
+  pricedAt?: string | null;
   valueUsd: number | null;
   change24hPct: number | null;
   /** Share of `totalValueUsd`. Null when the total is not computable. */

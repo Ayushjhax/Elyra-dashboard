@@ -1,6 +1,6 @@
 import "server-only";
 import { formatPriceUsd } from "@/lib/format";
-import { pricesForSymbols } from "@/lib/market/pyth/client";
+import { pricesForSymbols } from "@/lib/market/prices";
 
 import {
   armedAlerts,
@@ -297,8 +297,9 @@ async function deliverPriceAlerts(
   const alerts = await armedAlerts();
   if (alerts.length === 0) return;
 
-  /* The alert editor shows Pyth prices, so the crossing must use that same
-     feed. Binance can differ enough to leave an already-crossed rule armed. */
+  /* The alert editor shows the price of record (CoinGecko, else Pyth), so
+     the crossing must use that same price. Binance can differ enough to
+     leave an already-crossed rule armed. */
   const symbols = [...new Set(alerts.map((alert) => alert.symbol))];
   const prices = new Map(
     (await pricesForSymbols(symbols)).map((feed) => [feed.symbol.toUpperCase(), feed.price]),

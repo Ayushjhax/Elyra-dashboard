@@ -55,6 +55,7 @@ const ICON: Record<NotificationKind, LucideIcon> = {
   prediction_signal: Vote,
   daily_summary: CalendarDays,
   system: Bell,
+  exit_watch: BellRing,
 };
 
 const INBOX = "/notifications";

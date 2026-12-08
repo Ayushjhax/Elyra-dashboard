@@ -9,7 +9,7 @@ import {
 } from "@/lib/equities/catalogue";
 import { robinhoodStockTokens } from "@/lib/evm/stockTokens";
 import { pythConfigured, usEquityAssets } from "@/lib/market/pyth/catalog";
-import { pricesForIds } from "@/lib/market/pyth/client";
+import { pricesForIds } from "@/lib/market/prices";
 import { routePrices } from "@/lib/providers/router";
 import { sunriseStock } from "@/lib/providers/sunrise";
 import { stockListing, type StockSource } from "@/lib/sunrise/listing";
@@ -143,7 +143,9 @@ async function build(): Promise<EquitiesCatalogue> {
   if (mints.length > 0 && priceOf.size === 0) notes.push("On-chain prices could not be read just now.");
   for (const token of tokens) if (token.chain === "solana") token.priceUsd = priceOf.get(token.address) ?? null;
 
-  /* The share: Pyth's regular-session US equity feed, by exact feed name. */
+  /* The share: Pyth's regular-session US equity feed, by exact feed name —
+     CoinGecko prices tokens, not the shares behind them, so the price of
+     record falls to Pyth (or its Yahoo stand-in) here. */
   const shares = new Map<string, { name?: string; priceUsd: number | null; session: string | null }>();
   if (!pythConfigured()) {
     notes.push("Share prices are not available: Pyth is not configured.");

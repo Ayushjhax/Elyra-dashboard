@@ -17,7 +17,7 @@ import { msg } from "@/lib/i18n/translate";
 --------------------------------------------------------------------------- */
 
 /** `insider` is the website's insider watch (lib/insider), merged in by the bell. */
-export type NotificationCategory = "alert" | "action" | "failed" | "agent" | "insider";
+export type NotificationCategory = "alert" | "action" | "failed" | "agent" | "insider" | "exitWatch";
 
 export type NotificationTarget =
   /** A page or an outside link. */

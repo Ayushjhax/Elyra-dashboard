@@ -58,6 +58,28 @@ from net._http_response order by created desc limit 5;
 select cron.unschedule('elyra-delivery');
 ```
 
+## Exit Watch alerts
+
+The five-minute tick also runs Exit Watch's alert pass
+(`lib/exitWatch/watchRunner.ts`), after Scout and before delivery. It needs
+`0039_exit_watch_alerts.sql`; before that is applied the pass reports
+`exit_watch_rules is not set up on this database` and the tick carries on.
+The dry run (`?dryRun=1`) does not run it.
+
+Each pass re-quotes at most eight due rules (`WATCH_BATCH`), each about every
+fifteen minutes. A rule is claimed by a compare-and-set before any provider is
+asked, so a second call in the same window — the daily fallback, or a retry —
+finds it claimed or not yet due, and a crossing's notice is unique on
+(`rule_id`, `crossing`), so it is written and sent once. It reads and tells;
+nothing in it trades.
+
+```sql
+-- Watched sizes, and what each last found:
+select status, state, armed, outcome, checked_at, next_due_at from public.exit_watch_rules order by next_due_at limit 20;
+-- The latest crossings, and where each was sent:
+select created_at, state, shortfall_bps, route, channels from public.exit_watch_notices order by created_at desc limit 10;
+```
+
 ## The Daily Briefing
 
 `0027_daily_briefing.sql` adds a second job, `elyra-briefing`, with the same

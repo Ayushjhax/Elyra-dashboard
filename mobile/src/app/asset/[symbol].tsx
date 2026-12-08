@@ -10,6 +10,7 @@ import { formatCompactUsd, formatPrice, formatPriceUsd } from "@/lib/format";
 import { INTERVALS } from "@/lib/market/chartWidget";
 import { nearestLevels } from "@/lib/market/levels";
 import { priceDecimals } from "@/lib/market/precision";
+import { PRICE_SOURCE_NAME, isStale, sourceOf } from "@/lib/market/priceSource";
 import type { PythAsset } from "@/lib/market/pyth/types";
 import { AlertsSheet, type AlertsSheetHandle } from "~/components/market/AlertsSheet";
 import { ChartView } from "~/components/market/ChartView";
@@ -108,21 +109,24 @@ function PivotRow({ symbol, price }: { symbol: string | null; price: number | nu
   );
 }
 
-/** The feed's source and freshness, ticking every second. */
+/** The price's source and freshness, ticking every second. */
 function FeedLine({ row, status }: { row: ReturnType<typeof usePrice>["row"]; status: ReturnType<typeof usePrice>["status"] }) {
   const now = useSecond();
   const ageMs = row ? now - Date.parse(row.publishedAt) : null;
-  const stale = status === "error" || (ageMs !== null && ageMs > 60_000);
+  /* Stale by the source's own refresh: CoinGecko updates a coin every 20–60s (lib/market/priceSource.ts). */
+  const stale = status === "error" || (row ? isStale(row.source, row.publishedAt, now) : false);
   const seconds = ageMs === null ? 0 : Math.max(0, Math.round(ageMs / 1000));
   const age = seconds < 60 ? `${seconds}s ago` : seconds < 3600 ? `${Math.round(seconds / 60)}m ago` : `${Math.round(seconds / 3600)}h ago`;
-  const label = status === "loading" && !row ? "Connecting to Pyth" : status === "error" && !row ? "Pyth unavailable" : "Pyth";
+  /* The source that priced it — CoinGecko as the price of record, else Pyth or a stand-in. */
+  const source = row ? sourceOf(row) : null;
+  const label = status === "loading" && !row ? "Connecting to prices" : status === "error" && !row ? "Prices unavailable" : PRICE_SOURCE_NAME[source ?? "pyth"];
   return (
     <View style={styles.feedLine}>
       <View style={[styles.dot, { backgroundColor: !row ? color["text-muted"] : stale ? color.negative : color.positive }]} />
       <Text variant="label" tone="muted" style={styles.flex}>
         {label}
         {row ? ` · ${stale ? "stale, " : ""}updated ${age}` : ""}
-        {row ? ` · ±${formatPrice(row.confidence, priceDecimals(row.price))} confidence · ${row.publisherCount} publishers` : ""}
+        {row && source === "pyth" ? ` · ±${formatPrice(row.confidence, priceDecimals(row.price))} confidence · ${row.publisherCount} publishers` : ""}
         {row?.marketSession && row.marketSession !== "regular" ? ` · ${row.marketSession} session` : ""}
       </Text>
     </View>
@@ -289,7 +293,7 @@ export default function AssetScreen() {
                   </Text>
                 </View>
               </View>
-              <View style={styles.stats} accessibilityHint="Rolling 24 hours, from the exchange sources">
+              <View style={styles.stats} accessibilityHint={row?.statsSource ? `Rolling 24 hours, from ${PRICE_SOURCE_NAME[row.statsSource]}` : "Rolling 24 hours"}>
                 <Stat label="High" value={row?.high24h ? formatPriceUsd(row.high24h) : "—"} />
                 <Stat label="Low" value={row?.low24h ? formatPriceUsd(row.low24h) : "—"} />
                 <Stat label="Volume" value={row?.volume24h ? formatCompactUsd(row.volume24h) : "—"} />
@@ -299,7 +303,7 @@ export default function AssetScreen() {
             {status === "error" && (
               <View style={styles.padded}>
                 <Notice tone="negative">
-                  {row ? `Showing the last price Pyth returned. ${error ?? ""}`.trim() : (error ?? "Pyth prices are unavailable.")}
+                  {row ? `Showing the last price returned. ${error ?? ""}`.trim() : (error ?? "Prices are unavailable.")}
                 </Notice>
               </View>
             )}

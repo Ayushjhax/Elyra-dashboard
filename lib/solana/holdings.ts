@@ -221,6 +221,49 @@ async function readTokenHolding(
 }
 
 /**
+ * Every token this owner holds, each as `readTokenHolding` would report it,
+ * from ONE read of both token programs — for a caller that needs the whole
+ * wallet (Exit Watch's scan) rather than one mint. Raw base units from the
+ * node, never a scaled float; zero balances are left out. Throws when
+ * neither program could be read, for the same reason `readTokenHolding`
+ * does: an unreadable wallet is not an empty one.
+ */
+export async function readTokenHoldings(owner: string): Promise<Holding[]> {
+  const [spl, spl2022] = await Promise.allSettled([
+    getTokenAccountsByOwner(owner, TOKEN_PROGRAM_ID),
+    getTokenAccountsByOwner(owner, TOKEN_2022_PROGRAM_ID),
+  ]);
+  if (spl.status === "rejected" && spl2022.status === "rejected") {
+    throw spl.reason instanceof Error ? spl.reason : new Error("Token balances could not be read.");
+  }
+
+  const byMint = new Map<string, Array<{ pubkey: string; amount: bigint; decimals: number; program: string }>>();
+  for (const [result, programId] of [
+    [spl, TOKEN_PROGRAM_ID],
+    [spl2022, TOKEN_2022_PROGRAM_ID],
+  ] as const) {
+    if (result.status !== "fulfilled") continue;
+    for (const entry of result.value.value) {
+      const info = entry.account.data.parsed.info;
+      const accounts = byMint.get(info.mint) ?? [];
+      accounts.push({ pubkey: entry.pubkey, amount: BigInt(info.tokenAmount.amount), decimals: info.tokenAmount.decimals, program: programId });
+      byMint.set(info.mint, accounts);
+    }
+  }
+
+  const holdings: Holding[] = [];
+  for (const [mint, accounts] of byMint) {
+    const total = accounts.reduce((sum, entry) => sum + entry.amount, ZERO);
+    if (total <= ZERO) continue;
+    const { decimals, program } = accounts[0]!;
+    const [associated] = await findAssociatedTokenPda({ owner: address(owner), mint: address(mint), tokenProgram: address(program) });
+    const spendable = accounts.find((entry) => entry.pubkey === (associated as string))?.amount ?? ZERO;
+    holdings.push({ mint, decimals, amount: total.toString(), sendable: spendable.toString(), tokenProgram: program, rentExemptLamports: null });
+  }
+  return holdings;
+}
+
+/**
  * Whether sending `lamports` out of a SOL holding leaves the SENDER in a
  * state Solana's runtime will actually accept.
  *

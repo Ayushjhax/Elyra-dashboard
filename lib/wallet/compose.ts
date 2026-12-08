@@ -19,6 +19,7 @@
       the wallet by the largest holding in it.
 --------------------------------------------------------------------------- */
 
+import type { PriceSource } from "@/lib/market/pyth/types";
 import type { TokenMeta } from "@/lib/solana/tokens";
 import type { Cluster } from "@/lib/solana/cluster";
 import type { HeldToken } from "@/lib/wallet/fold";
@@ -39,8 +40,11 @@ export interface ComposeInput {
   held: Map<string, HeldToken>;
   /** Verified mints only — see `resolveTokens`. */
   meta: Map<string, TokenMeta>;
-  /** Pyth's SOL/USD, or null when the feed is unavailable. */
+  /** SOL/USD from the price of record, or null when no source has it. */
   solUsd: number | null;
+  /** Which source priced SOL, and when it last updated the price. */
+  solPriceSource?: PriceSource | null;
+  solPricedAt?: string | null;
   fetchedAt: string;
 }
 
@@ -65,6 +69,8 @@ export function composeSnapshot(input: ComposeInput): WalletSnapshot {
       amount: held.amount,
       decimals: info?.decimals ?? held.decimals,
       usdValue: price === null ? null : held.amount * price,
+      priceSource: price === null ? null : (info?.priceSource ?? null),
+      pricedAt: price === null ? null : (info?.pricedAt ?? null),
       icon: info?.icon ?? null,
       verified: info !== undefined,
     };
@@ -90,6 +96,8 @@ export function composeSnapshot(input: ComposeInput): WalletSnapshot {
     sol,
     lamports: input.lamports,
     solUsd: input.solUsd,
+    solPriceSource: input.solUsd === null ? null : (input.solPriceSource ?? null),
+    solPricedAt: input.solUsd === null ? null : (input.solPricedAt ?? null),
     tokens: tokens.slice(0, MAX_TOKENS),
     tokenCount: tokens.length,
     usdValue: input.solUsd === null ? null : sol * input.solUsd + tokenUsd,

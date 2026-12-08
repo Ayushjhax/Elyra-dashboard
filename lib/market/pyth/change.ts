@@ -3,16 +3,18 @@ import "server-only";
 import { TTL, cached } from "@/lib/market/cache";
 import { changeFor, yahooSymbol } from "@/lib/market/pyth/yahoo";
 import * as router from "@/lib/market/router";
-import type { PythAsset } from "@/lib/market/pyth/types";
+import type { PriceSource, PythAsset } from "@/lib/market/pyth/types";
 
 /* ---------------------------------------------------------------------------
-   24h change.
+   24h change, for the rows CoinGecko did not price.
 
-   Pyth's price endpoint publishes the current price, a confidence interval
-   and an EMA — it has no 24h window, and the historical channel this key can
-   reach returns nothing. So the change figure comes from the exchange sources
-   this app already talks to (Binance, OKX, Hyperliquid), which publish a real
-   24h ticker.
+   Where CoinGecko is the price of record it supplies the 24h window too
+   (lib/market/prices.ts), and this is not asked. For the rest: Pyth's price
+   endpoint publishes the current price, a confidence interval and an EMA —
+   it has no 24h window, and the historical channel this key can reach returns
+   nothing. So the change figure comes from the exchange sources this app
+   already talks to (Binance, OKX, Hyperliquid), which publish a real 24h
+   ticker.
 
    Price and change therefore have different origins, which is only sound
    because they agree: spot-checked against Pyth at the same moment, Binance
@@ -73,6 +75,8 @@ export interface DayStats {
   low24h: number | null;
   /** Quote currency, as the exchange reports it. */
   volume24h: number | null;
+  /** The exchange that published the window, or Yahoo for a previous close. */
+  source: PriceSource;
 }
 
 /**
@@ -105,6 +109,7 @@ export async function dayStatsForAssets(
           high24h: positive(row.high24h),
           low24h: positive(row.low24h),
           volume24h: positive(row.volume24h),
+          source: row.source,
         });
       }
       return byId;
@@ -124,7 +129,7 @@ export async function dayStatsForAssets(
 
   const out = new Map<number, DayStats>(fromExchanges);
   for (const [id, change24hPct] of fromYahoo) {
-    out.set(id, { change24hPct, high24h: null, low24h: null, volume24h: null });
+    out.set(id, { change24hPct, high24h: null, low24h: null, volume24h: null, source: "yahoo" });
   }
   return out;
 }

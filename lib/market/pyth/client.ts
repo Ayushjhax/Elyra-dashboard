@@ -11,7 +11,12 @@ import {
 } from "@/lib/market/pyth/types";
 
 /* ---------------------------------------------------------------------------
-   Batched price reads.
+   Batched price reads from Pyth.
+
+   Pyth is Elyra's fallback price, behind CoinGecko: lib/market/prices.ts asks
+   both and takes CoinGecko's where it is fresh. Callers price through that
+   module, never this one, except World markets (lib/markets/server.ts),
+   whose foreign-currency equities and FX crosses CoinGecko does not carry.
 
    `POST /v1/latest_price` on Pyth Pro's price host takes a list of feed ids
    and answers for all of them in one round trip, so the unit of work here is
@@ -260,7 +265,7 @@ const refusedNow = (id: number, now = Date.now()) => (notEntitled.get(id) ?? 0) 
  * Pyth's answers, then a stand-in for every feed its plan refused. The error
  * of a batch the stand-in covered is not reported: those feeds have a price.
  */
-async function withStandIns(unique: number[], settled: PromiseSettledResult<PythPrice[]>[], feedOf: (id: number) => StandInFeed | undefined): Promise<PythPrice[]> {
+async function withStandIns(unique: number[], settled: PromiseSettledResult<PythPrice[]>[], feedOf: (id: number) => StandInFeed | undefined, standIns = true): Promise<PythPrice[]> {
   const prices: PythPrice[] = [];
   let firstError: unknown = null;
   for (const outcome of settled) {
@@ -269,7 +274,7 @@ async function withStandIns(unique: number[], settled: PromiseSettledResult<Pyth
   }
   const answered = new Set(prices.map((price) => price.id));
   const refused = unique.filter((id) => !answered.has(id) && refusedNow(id));
-  if (refused.length > 0) {
+  if (refused.length > 0 && standIns) {
     const feeds = refused.map(feedOf).filter((feed): feed is StandInFeed => feed !== undefined);
     prices.push(...(await standInPrices(feeds).catch((): PythPrice[] => [])));
   }
@@ -281,8 +286,13 @@ async function withStandIns(unique: number[], settled: PromiseSettledResult<Pyth
   return prices;
 }
 
-/** Current prices for a list of feed ids, batched and deduplicated. */
-export async function pricesForIds(ids: number[]): Promise<PythPrice[]> {
+/**
+ * Pyth's current prices for a list of feed ids, batched and deduplicated.
+ * With `standIns: false`, a feed Pyth's plan refuses is left out rather than
+ * stood in for — the price of record asks for stand-ins itself
+ * (`standInsForRefused`), only for what CoinGecko did not price either.
+ */
+export async function pricesForIds(ids: number[], options: { standIns?: boolean } = {}): Promise<PythPrice[]> {
   const now = Date.now();
   const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   if (unique.length === 0) return [];
@@ -303,27 +313,32 @@ export async function pricesForIds(ids: number[]): Promise<PythPrice[]> {
      should still render 20 of them if one upstream call fails. */
   const settled = await Promise.allSettled(batches.map((batch) => loadGranted(batch)));
 
-  return withStandIns(unique, settled, (id) => {
+  return withStandIns(
+    unique,
+    settled,
+    (id) => {
+      const asset = byId.get(id);
+      return asset === undefined ? undefined : { id, symbol: asset.symbol, pythSymbol: asset.pythSymbol };
+    },
+    options.standIns ?? true,
+  );
+}
+
+/**
+ * Stand-in prices for the feeds among `ids` that Pyth's plan has refused
+ * lately — without asking Pyth again. A feed Pyth simply failed to answer is
+ * not refused, and gets no stand-in, as in `pricesForIds`.
+ */
+export async function standInsForRefused(ids: readonly number[]): Promise<PythPrice[]> {
+  const now = Date.now();
+  const refused = [...new Set(ids)].filter((id) => refusedNow(id, now));
+  if (refused.length === 0) return [];
+  const { byId } = await catalogue();
+  const feeds = refused.flatMap((id): StandInFeed[] => {
     const asset = byId.get(id);
-    return asset === undefined ? undefined : { id, symbol: asset.symbol, pythSymbol: asset.pythSymbol };
+    return asset === undefined ? [] : [{ id, symbol: asset.symbol, pythSymbol: asset.pythSymbol }];
   });
-}
-
-/** Current prices by ticker. Unknown tickers are simply absent from the result. */
-export async function pricesForSymbols(symbols: string[]): Promise<PythPrice[]> {
-  const { bySymbol } = await catalogue();
-  const ids: number[] = [];
-  for (const symbol of symbols) {
-    const asset = bySymbol.get(symbol.trim().toUpperCase());
-    if (asset) ids.push(asset.id);
-  }
-  return pricesForIds(ids);
-}
-
-/** One price, or null when the symbol has no feed. */
-export async function priceForSymbol(symbol: string): Promise<PythPrice | null> {
-  const prices = await pricesForSymbols([symbol]);
-  return prices[0] ?? null;
+  return standInPrices(feeds).catch((): PythPrice[] => []);
 }
 
 /**

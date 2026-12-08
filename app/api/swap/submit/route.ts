@@ -4,6 +4,7 @@ import { sunriseExecute } from "@/lib/providers/sunrise";
 import { resolve } from "@/lib/personalized/session";
 import { decodeRef, isOrderRoute, isStockRef, isSunriseRef, unmarkStockRef } from "@/lib/sunrise/api";
 import { eligibility, requestCountry } from "@/lib/sunrise/eligibility";
+import { claimSubmission, settleSubmission, type ClaimedSale } from "@/lib/exitWatch/saleServer";
 
 /* ---------------------------------------------------------------------------
    Step two of a swap: submit what the operator signed.
@@ -34,6 +35,15 @@ import { eligibility, requestCountry } from "@/lib/sunrise/eligibility";
    A stock token Jupiter quoted (a `backpack:` quoteRef, a deployment without
    Sunrise's key) meets the same country and confirmation check, then goes to
    Jupiter with Jupiter's own ref, unmarked.
+
+   A sale reviewed from Exit Watch names the order /api/swap/build recorded
+   for it (`exitWatchOrder`). Before anything is sent, the order is claimed
+   (lib/exitWatch/saleServer.ts): this account's, for this request id, the
+   selection's wallet as the signer, under a minute old and never sent
+   before. The signature is READ from the signed bytes — never changed — and
+   written first, so a transaction that lands keeps its signature for the
+   receipt even if Jupiter's answer is lost; then what Jupiter answered.
+   A submission without an order never reaches that code.
 --------------------------------------------------------------------------- */
 
 /** Sunrise accepts a signed transaction of at most this many base64 characters. */
@@ -83,6 +93,10 @@ export async function POST(request: Request) {
   }
 
   if (isSunriseRef(quoteRef)) {
+    /* Exit Watch never records a Sunrise order, so none can be submitted as one. */
+    if (body.exitWatchOrder !== undefined) {
+      return NextResponse.json({ executed: false, error: "This quote is not the order Exit Watch recorded, so nothing was sent.", code: "order_mismatch" }, { status: 409 });
+    }
     const ref = decodeRef(quoteRef);
     if (ref === null) return NextResponse.json({ error: "That quote reference could not be read; quote again." }, { status: 400 });
     if (signedTransaction.length > SUNRISE_MAX_CHARS) {
@@ -122,16 +136,46 @@ export async function POST(request: Request) {
     jupiterRef = inner;
   }
 
+  /* Exit Watch: only a submission that names an order. */
+  let claim: ClaimedSale | null = null;
+  if (body.exitWatchOrder !== undefined) {
+    const claimed = await claimSubmission({
+      userId: resolved.session.userId,
+      owner: resolved.session.solanaAddress,
+      orderId: body.exitWatchOrder,
+      quoteRef: jupiterRef,
+      signedTransaction,
+      now: Date.now(),
+    });
+    if (!claimed.ok) return NextResponse.json({ executed: false, error: claimed.error, code: claimed.code }, { status: claimed.status });
+    claim = claimed;
+  }
+
   const executed = await jupiterSwapExecute({ signedTransaction, quoteRef: jupiterRef });
 
   if (!executed.ok || executed.data === undefined) {
+    const error = executed.error?.message ?? "The swap did not land.";
+    const recorded =
+      claim !== null && resolved.session.userId !== null
+        ? await settleSubmission({ userId: resolved.session.userId, claim, outcome: { ok: false, error }, now: Date.now() })
+        : false;
     /* 502, not 500: the request was well formed and this server did its part.
        What failed is upstream or on-chain, and the operator's next step is to
        re-quote rather than to report a bug. */
     return NextResponse.json(
-      { executed: false, error: executed.error?.message ?? "The swap did not land." },
+      { executed: false, error, ...(claim === null ? {} : { exitWatch: { orderId: claim.orderId, signature: claim.signature, recorded } }) },
       { status: 502 },
     );
+  }
+
+  if (claim !== null && resolved.session.userId !== null) {
+    const recorded = await settleSubmission({
+      userId: resolved.session.userId,
+      claim,
+      outcome: { ok: true, signature: executed.data.signature },
+      now: Date.now(),
+    });
+    return NextResponse.json({ executed: true, signature: executed.data.signature, exitWatch: { orderId: claim.orderId, signature: claim.signature, recorded } });
   }
 
   return NextResponse.json({ executed: true, signature: executed.data.signature });

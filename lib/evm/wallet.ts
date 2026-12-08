@@ -13,8 +13,8 @@ import { discoverUnlisted } from "@/lib/evm/discover";
 import { robinhoodStockTokens, robinhoodTokenPrices } from "@/lib/evm/stockTokens";
 import { EVM_TOKENS } from "@/lib/evm/tokens";
 import { assetsBySymbols, pythConfigured, usEquityAssets } from "@/lib/market/pyth/catalog";
-import { pricesForIds } from "@/lib/market/pyth/client";
-import type { PythAsset } from "@/lib/market/pyth/types";
+import { pricesForIds } from "@/lib/market/prices";
+import type { MarkSource, PythAsset, PythPrice } from "@/lib/market/pyth/types";
 import type { SourceNote, SpotHolding, WalletScope } from "@/lib/portfolio/types";
 
 /* ---------------------------------------------------------------------------
@@ -215,10 +215,10 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
 
   const cryptoAsset = new Map<string, PythAsset>();
   let equityAsset = new Map<string, PythAsset>();
-  const priceById = new Map<number, number>();
+  const priceById = new Map<number, PythPrice>();
 
   if (!pythConfigured()) {
-    notes.push(note("pyth", `PYTH_API_KEY is not set, so ${chain.name} balances are listed unpriced.`));
+    notes.push(note("prices", `PYTH_API_KEY is not set, so the asset catalogue cannot be read and ${chain.name} balances are listed unpriced.`));
   } else {
     try {
       const [crypto, equities] = await Promise.all([assetsBySymbols(cryptoSymbols), usEquityAssets(tickers)]);
@@ -230,20 +230,25 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
       equityAsset = equities;
       const ids = [...cryptoAsset.values(), ...equityAsset.values()].map((asset) => asset.id);
       for (const row of await pricesForIds(ids)) {
-        if (Number.isFinite(row.price) && row.price > 0) priceById.set(row.id, row.price);
+        if (Number.isFinite(row.price) && row.price > 0) priceById.set(row.id, row);
       }
     } catch (error: unknown) {
-      notes.push(note("pyth", `Prices for ${chain.name} could not be read (${message(error, "Pyth unavailable")}); balances are listed unpriced.`));
+      notes.push(note("prices", `Prices for ${chain.name} could not be read (${message(error, "no price source answered")}); balances are listed unpriced.`));
     }
   }
 
   const priceOf = (asset: PythAsset | undefined): number | null =>
-    asset === undefined ? null : (priceById.get(asset.id) ?? null);
+    asset === undefined ? null : (priceById.get(asset.id)?.price ?? null);
+  /* The source that priced it and when — CoinGecko for a coin as the price of record, Pyth or Yahoo for a share. */
+  const markOf = (asset: PythAsset | undefined): { priceSource: MarkSource | null; pricedAt: string | null } => {
+    const row = asset === undefined ? undefined : priceById.get(asset.id);
+    return row === undefined ? { priceSource: null, pricedAt: null } : { priceSource: row.source ?? "pyth", pricedAt: row.publishedAt };
+  };
 
   const ethAsset = cryptoAsset.get(nativeSymbol);
   const ethUsd = priceOf(ethAsset);
   if (ethUsd === null && native.value > BigInt(0) && pythConfigured()) {
-    notes.push(note("pyth", `${nativeSymbol} price unavailable; ${chain.name} ${nativeSymbol} is listed uncounted.`));
+    notes.push(note("prices", `${nativeSymbol} price unavailable; ${chain.name} ${nativeSymbol} is listed uncounted.`));
   }
 
   const tokens: TokenBalanceRead[] = held.map(({ token, raw }) => {
@@ -258,6 +263,7 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
         logo: token.logo,
         stable: false,
         priceUsd: stockTokenPrice(priceOf(equityAsset.get(token.symbol)), multiplier),
+        ...markOf(equityAsset.get(token.symbol)),
         marketSymbol: null,
         stockToken: { ticker: token.symbol, multiplier },
       };
@@ -272,6 +278,7 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
       logo: asset?.logo ?? null,
       stable: token.stable,
       priceUsd: priceOf(asset),
+      ...markOf(asset),
       ...(token.marketSymbol !== undefined ? { marketSymbol: token.marketSymbol } : {}),
     };
   });
@@ -281,7 +288,12 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
   const unpricedStocks = tokens.filter((token) => token.stockToken !== undefined && token.priceUsd === null);
   if (unpricedStocks.length > 0) {
     const quoted = await robinhoodTokenPrices(unpricedStocks.map((token) => token.symbol)).catch(() => new Map<string, number>());
-    for (const token of unpricedStocks) token.priceUsd = quoted.get(token.symbol.toUpperCase()) ?? null;
+    const at = new Date().toISOString();
+    for (const token of unpricedStocks) {
+      token.priceUsd = quoted.get(token.symbol.toUpperCase()) ?? null;
+      token.priceSource = token.priceUsd === null ? null : "robinhood";
+      token.pricedAt = token.priceUsd === null ? null : at;
+    }
   }
 
   for (const found of await unlisted) {
@@ -305,6 +317,8 @@ export async function readEvmWallet(chainKey: EvmChainKey, address: string): Pro
     scopeId,
     nativeRaw: native.value,
     ethUsd,
+    ethPriceSource: markOf(ethAsset).priceSource,
+    ethPricedAt: markOf(ethAsset).pricedAt,
     ethLogo: ethAsset?.logo ?? null,
     tokens,
   });

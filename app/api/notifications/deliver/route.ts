@@ -5,6 +5,8 @@ import { runDeskTick } from "@/lib/desk/tick";
 import { runAutotrade } from "@/lib/autotrade/engine";
 import { runCopy } from "@/lib/copy/engine";
 import { runEvents } from "@/lib/events/engine";
+import { runExitWatchReceipts } from "@/lib/exitWatch/receiptServer";
+import { runExitWatchAlerts } from "@/lib/exitWatch/watchRunner";
 import { runFunds } from "@/lib/funds/run";
 import { runInsiderScan } from "@/lib/insider/server";
 import { deliverNotifications } from "@/lib/notifications/deliver";
@@ -102,9 +104,25 @@ export async function GET(request: Request): Promise<Response> {
     error: error instanceof Error ? error.message : "Scout pass failed.",
   }));
 
+  /* Then Exit Watch alerts (lib/exitWatch/watchRunner.ts): the watched
+     sizes that are due, a bounded batch, each re-quoted once — a crossing of
+     the person's limit becomes one notice, in the bell and sent from here.
+     It reads and tells; nothing in it trades. */
+  const exitWatch = await runExitWatchAlerts().catch((error: unknown) => ({
+    error: error instanceof Error ? error.message : "Exit Watch pass failed.",
+  }));
+
+  /* Then Exit Watch receipts (lib/exitWatch/receiptServer.ts): sales sent in
+     the last day that nobody has opened since, a few per pass, each read
+     once from the chain and settled the same way a person's own look does.
+     It reads; nothing in it trades. */
+  const exitWatchReceipts = await runExitWatchReceipts().catch((error: unknown) => ({
+    error: error instanceof Error ? error.message : "Exit Watch receipt pass failed.",
+  }));
+
   const report = await deliverNotifications();
   return NextResponse.json(
-    { ...report, automation, copy, funds, arena, events, desk, rails, insider, scout },
+    { ...report, automation, copy, funds, arena, events, desk, rails, insider, scout, exitWatch, exitWatchReceipts },
     { headers: { "cache-control": "no-store" } },
   );
 }

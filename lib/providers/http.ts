@@ -136,6 +136,14 @@ export interface FetchOptions {
   timeoutMs?: number;
   /** Retries on a retryable failure. 0 for anything non-idempotent. */
   attempts?: number;
+  /**
+   * Reads a provider's own error body into a code and a message the ADAPTER
+   * wrote, for errors whose meaning is in the body rather than the status
+   * (Jupiter answers "no route" and "not a mint" with the same 400). Return
+   * null to keep the default. Never return body text: the message is shown
+   * and logged, and the body is the provider's.
+   */
+  classifyError?: (status: number, body: string) => { code: ProviderErrorCode; message: string } | null;
 }
 
 function backoffMs(attempt: number, retryAfter: string | null): number {
@@ -195,13 +203,14 @@ export async function providerFetch<T>(options: FetchOptions): Promise<ToolResul
       clearTimeout(timer);
 
       if (!response.ok) {
-        const code = codeForStatus(response.status);
         /* The body is read for a message but never surfaced raw — providers
            return HTML error pages and vendor stack traces, and neither
            belongs in a prompt or on a screen. */
         const detail = await response.text().catch(() => "");
+        const classified = options.classifyError?.(response.status, detail) ?? null;
+        const code = classified?.code ?? codeForStatus(response.status);
         lastCode = code;
-        lastMessage = summarise(provider, response.status, detail);
+        lastMessage = classified?.message ?? summarise(provider, response.status, detail);
         recordFailure(provider, code);
 
         const worthRetrying =

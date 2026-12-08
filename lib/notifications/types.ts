@@ -8,7 +8,8 @@ export type NotificationKind =
   | "prediction_resolution"
   | "prediction_signal"
   | "daily_summary"
-  | "system";
+  | "system"
+  | "exit_watch";
 export interface InboxEntry {
   id: string;
   kind: NotificationKind;
@@ -35,6 +36,7 @@ export interface NotificationPreferences {
   predictionOrderUpdates: boolean;
   predictionResolutionAlerts: boolean;
   predictionMoveThresholdPoints: number;
+  exitWatchAlerts: boolean;
 }
 export type NotificationFlag = {
   [K in keyof NotificationPreferences]: NotificationPreferences[K] extends boolean
@@ -78,6 +80,11 @@ export const NOTIFICATION_FLAGS: ReadonlyArray<{
     detail: "When a prediction position resolves in your favour.",
   },
   {
+    key: "exitWatchAlerts",
+    label: "Exit Watch alerts",
+    detail: "When selling a size you watch would cost more than your limit.",
+  },
+  {
     key: "dailySummary",
     label: "Daily summary",
     detail:
@@ -94,4 +101,7 @@ export const ANDROID_CHANNEL: Record<NotificationKind, string> = {
   prediction_signal: "prediction-markets-v2",
   daily_summary: "daily-summary-v2",
   system: "system-v2",
+  /* An alert the person set, like a price alert: the same channel, so the app
+     needs no new one. */
+  exit_watch: "price-alerts-v2",
 };

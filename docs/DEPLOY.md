@@ -117,7 +117,8 @@ vercel env add ANTHROPIC_API_KEY production
 | Variable | Feature | Where it comes from |
 |---|---|---|
 | `SOLANA_RPC_URL` | wallet balances, activity, transfers | Helius dashboard → your RPC URL (with key) |
-| `PYTH_API_KEY` (+ `PYTH_API_URL` if not default) | prices | your Pyth Pro / Douro Labs key |
+| `COINGECKO_PRO_API_KEY` | prices of record, market cap, FDV, supply, Solana token prices | CoinGecko developer dashboard; `COINGECKO_API_KEY` takes a Demo key instead |
+| `PYTH_API_KEY` (+ `PYTH_API_URL` if not default) | the asset catalogue, the fallback price, shares, indices, FX and metals | your Pyth Pro / Douro Labs key |
 | `JUPITER_API_KEY` | swaps | portal.jup.ag |
 | `BIRDEYE_API_KEY` | token balances and prices | Birdeye dashboard |
 | `GEMINI_API_KEY` | fallback model, dictation | aistudio.google.com |

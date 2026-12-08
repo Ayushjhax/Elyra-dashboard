@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getBase58Encoder, getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { optional } from "@/lib/env";
 import { fetchJson, UpstreamError } from "@/lib/market/http";
 
@@ -439,5 +440,180 @@ export async function getTransactionTokenChanges(
     err: result.meta?.err ?? null,
     signers: accountKeys.slice(0, header.numRequiredSignatures),
     changes: tokenChangesFrom(result.meta?.preTokenBalances ?? [], result.meta?.postTokenBalances ?? []),
+  };
+}
+
+/* ---------------------------------------------------------------------------
+   A landed transaction as evidence: its own bytes and the node's ledger
+
+   `getTransactionTokenChanges` answers "what moved, and who signed". A
+   receipt also has to show WHICH transaction landed — the exact bytes, so
+   they can be held to what Elyra built — and the SOL side: the fee, and
+   every account's lamports before and after. So this asks for the wire
+   bytes (base64) instead of the parsed message, and reads the signers and
+   account keys from those bytes, the same way the swap guard reads them.
+
+   `maxSupportedTransactionVersion: 1`: a version-1 transaction is on
+   mainnet, and a node asked for 0 answers its signature with an error
+   rather than the transaction. Elyra builds legacy and version-0
+   transactions only, and the installed decoder reads only those, so a
+   version-1 transaction comes back marked `decodable: false` — named, not
+   mistaken for one Elyra built. The token changes still come from the
+   node's own record (`tokenChangesFrom`), whatever the version.
+--------------------------------------------------------------------------- */
+
+/** One token account the transaction touched, by its index in `accountKeys`; base units before and after (null: absent). */
+export interface TokenAccountBalance {
+  index: number;
+  owner: string | null;
+  mint: string;
+  decimals: number;
+  pre: string | null;
+  post: string | null;
+}
+
+/** One instruction the transaction ran, top-level or inner, with its accounts resolved. */
+export interface ExecutedInstruction {
+  programId: string;
+  accounts: string[];
+  data: Uint8Array;
+  /** Run by another program (a cross-program call) rather than listed in the message. */
+  inner: boolean;
+}
+
+export interface TransactionRecord extends TransactionTokenChanges {
+  /** The transaction exactly as it landed, base64. */
+  wire: string;
+  /** The version the node reports. */
+  version: "legacy" | number;
+  /** Whether the bytes are a legacy or version-0 transaction this app can read; when not, `signers` and `accountKeys` are empty. */
+  decodable: boolean;
+  /** Whether the node returned its execution record (`meta`): without it there is no outcome, fee or balance to read. */
+  recorded: boolean;
+  slot: number;
+  /** Seconds since the epoch, as the node reports it, or null. */
+  blockTime: number | null;
+  /** The fee the fee payer paid, lamports. */
+  feeLamports: string;
+  /** Every account in the order the balances are indexed: static keys, then lookup-table writable, then readonly. */
+  accountKeys: string[];
+  /** Each account's lamports before and after, as the node reported them (null where not a safe integer). */
+  lamports: Array<{ pre: string | null; post: string | null }>;
+  tokenAccounts: TokenAccountBalance[];
+  /** The instructions it ran — the message's, then each inner one the node recorded. Empty unless decodable. */
+  instructions: ExecutedInstruction[];
+}
+
+interface IndexedTokenBalance extends WireTokenBalance {
+  accountIndex: number;
+}
+
+function lamportText(value: unknown): string | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
+}
+
+/** The transaction for a signature, bytes and balances, or null when this node has not seen it. */
+export async function getTransactionRecord(signature: string): Promise<TransactionRecord | null> {
+  const result = await rpcCall<{
+    slot: number;
+    blockTime?: number | null;
+    version?: "legacy" | number;
+    meta: {
+      err: unknown;
+      fee: number;
+      preBalances: number[];
+      postBalances: number[];
+      preTokenBalances?: IndexedTokenBalance[] | null;
+      postTokenBalances?: IndexedTokenBalance[] | null;
+      loadedAddresses?: { writable: string[]; readonly: string[] } | null;
+      innerInstructions?: Array<{ index: number; instructions: Array<{ programIdIndex: number; accounts: number[]; data: string }> }> | null;
+    } | null;
+    transaction: [string, string];
+  } | null>("getTransaction", [
+    signature,
+    { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 1 },
+  ]);
+  if (result === null) return null;
+  const meta = result.meta;
+  const wire = result.transaction[0];
+  const version = result.version ?? "legacy";
+
+  let signers: string[] = [];
+  let accountKeys: string[] = [];
+  let instructions: ExecutedInstruction[] = [];
+  let decodable = false;
+  if (version === "legacy" || version === 0) {
+    try {
+      const decoded = getTransactionDecoder().decode(getBase64Encoder().encode(wire));
+      const message = getCompiledTransactionMessageDecoder().decode(decoded.messageBytes);
+      const keys = [...message.staticAccounts, ...(meta?.loadedAddresses?.writable ?? []), ...(meta?.loadedAddresses?.readonly ?? [])];
+      const key = (index: number) => {
+        const found = keys[index];
+        if (found === undefined) throw new Error("An instruction names an account the transaction does not hold.");
+        return found;
+      };
+      const base58 = getBase58Encoder();
+      instructions = [
+        ...message.instructions.map((instruction) => ({
+          programId: key(instruction.programAddressIndex),
+          accounts: (instruction.accountIndices ?? []).map(key),
+          data: Uint8Array.from(instruction.data ?? []),
+          inner: false,
+        })),
+        ...(meta?.innerInstructions ?? []).flatMap((group) =>
+          group.instructions.map((instruction) => ({
+            programId: key(instruction.programIdIndex),
+            accounts: instruction.accounts.map(key),
+            data: Uint8Array.from(base58.encode(instruction.data)),
+            inner: true,
+          })),
+        ),
+      ];
+      signers = Object.keys(decoded.signatures);
+      accountKeys = keys;
+      decodable = true;
+    } catch {
+      signers = [];
+      accountKeys = [];
+      instructions = [];
+      decodable = false;
+    }
+  }
+
+  const pre = meta?.preTokenBalances ?? [];
+  const post = meta?.postTokenBalances ?? [];
+  const accounts = new Map<number, TokenAccountBalance>();
+  const note = (balance: IndexedTokenBalance, side: "pre" | "post") => {
+    const entry = accounts.get(balance.accountIndex) ?? {
+      index: balance.accountIndex,
+      owner: balance.owner ?? null,
+      mint: balance.mint,
+      decimals: balance.uiTokenAmount.decimals,
+      pre: null,
+      post: null,
+    };
+    entry[side] = balance.uiTokenAmount.amount;
+    accounts.set(balance.accountIndex, entry);
+  };
+  for (const balance of pre) note(balance, "pre");
+  for (const balance of post) note(balance, "post");
+
+  const preBalances = meta?.preBalances ?? [];
+  const postBalances = meta?.postBalances ?? [];
+  return {
+    err: meta?.err ?? null,
+    signers,
+    changes: tokenChangesFrom(pre, post),
+    wire,
+    version,
+    decodable,
+    recorded: meta !== null,
+    slot: result.slot,
+    blockTime: typeof result.blockTime === "number" ? result.blockTime : null,
+    feeLamports: lamportText(meta?.fee) ?? "0",
+    accountKeys,
+    lamports: preBalances.map((value, index) => ({ pre: lamportText(value), post: lamportText(postBalances[index]) })),
+    tokenAccounts: [...accounts.values()].sort((a, b) => a.index - b.index),
+    instructions,
   };
 }

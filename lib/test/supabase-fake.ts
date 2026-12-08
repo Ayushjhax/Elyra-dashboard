@@ -279,8 +279,17 @@ class Query implements PromiseLike<Result<Row[]>> {
     }
 
     if (this.mode === "update") {
+      const targets = this.matching();
+      /* An update meets every unique key too, as in Postgres: nothing is
+         written when one row would clash. */
+      for (const row of targets) {
+        const merged = { ...row, ...this.payload[0] };
+        if (rows.some((existing) => existing !== row && collides(existing, merged))) {
+          return { data: [], error: { message: "duplicate key value violates unique constraint", code: "23505" } };
+        }
+      }
       const updated: Row[] = [];
-      for (const row of this.matching()) {
+      for (const row of targets) {
         Object.assign(row, this.payload[0]);
         updated.push(row);
       }
@@ -307,8 +316,9 @@ class Query implements PromiseLike<Result<Row[]>> {
  * sent twice.
  */
 function collides(a: Row, b: Row): boolean {
+  /* NULLs never collide, as in Postgres: a settled receipt's code is null. */
   for (const key of ["code", "update_id", "token"]) {
-    if (a[key] !== undefined && a[key] === b[key]) return true;
+    if (a[key] !== undefined && a[key] !== null && a[key] === b[key]) return true;
   }
   if (a.privy_did !== undefined && a.privy_did === b.privy_did) return true;
 
@@ -329,6 +339,28 @@ function collides(a: Row, b: Row): boolean {
 
   /* agent_keys (0022): a key's hash is unique. */
   if (a.key_hash !== undefined && a.key_hash === b.key_hash) return true;
+
+  /* exit_watch_snapshots (0038): one row per account per result digest. */
+  if (a.result_sha256 !== undefined && a.result_sha256 === b.result_sha256 && a.user_id === b.user_id) return true;
+
+  /* exit_watch_rules (0039): one rule per account, mint, output and exact size. */
+  if (a.max_shortfall_bps !== undefined && a.owner !== undefined && a.user_id === b.user_id && a.mint === b.mint && a.output_mint === b.output_mint && a.amount === b.amount) return true;
+  /* exit_watch_notices (0039): one notice per rule per crossing (NULL rule ids never collide). */
+  if (a.crossing !== undefined && a.rule_id !== undefined && a.rule_id !== null && a.rule_id === b.rule_id && a.crossing === b.crossing) return true;
+  /* exit_watch_orders (0040): one row per request id and per signature, and
+     one order in flight or landed per selection. */
+  if (a.transaction_digest !== undefined && a.request_id !== undefined) {
+    if (a.request_id === b.request_id) return true;
+    if (a.signature !== null && a.signature !== undefined && a.signature === b.signature) return true;
+    const sale = (status: unknown) => status === "submitting" || status === "submitted";
+    if (a.selection_id === b.selection_id && sale(a.status) && sale(b.status)) return true;
+  }
+
+  /* exit_watch_receipts (0041): one receipt per order and per signature. */
+  if (a.order_id !== undefined && a.input_debit !== undefined) {
+    if (a.order_id === b.order_id) return true;
+    if (a.signature === b.signature) return true;
+  }
 
   /* Arena (0021). Rows are compared only within one table, so each key
      names the columns that make it unique there. */

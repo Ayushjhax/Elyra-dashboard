@@ -38,7 +38,8 @@ import { nearestLevels } from "@/lib/market/levels";
 import { useChartFacts } from "@/lib/market/useChartFacts";
 import { useLevels } from "@/lib/market/useLevels";
 import { useAssets, usePrice, type FeedStatus } from "@/lib/market/usePrices";
-import type { PriceRow, PriceSource } from "@/lib/market/pyth/types";
+import type { PriceRow } from "@/lib/market/pyth/types";
+import { COINGECKO_URL, PRICE_SOURCE_NAME, isStale, sourceOf } from "@/lib/market/priceSource";
 import { useElyraStore } from "@/lib/store";
 import type { Interval } from "@/lib/types";
 import { useMinute, useSecond } from "@/lib/useClock";
@@ -113,15 +114,6 @@ function useCanFullscreen(): boolean {
 }
 
 type Status = "loading" | "ready" | "error";
-
-/** Each price source's own name, untranslated, like "Pyth". */
-const SOURCE_NAME: Record<PriceSource, string> = {
-  pyth: "Pyth",
-  yahoo: "Yahoo Finance",
-  binance: "Binance",
-  okx: "OKX",
-  hyperliquid: "Hyperliquid",
-};
 
 const TOOL = cn(
   "metallic chart-control type-label inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control px-2.5",
@@ -502,12 +494,13 @@ function FeedFooter({
 }) {
   const t = useT();
   const now = useSecond();
-  const ageMs = row && now !== null ? now - Date.parse(row.publishedAt) : null;
-  const stale = status === "error" || (ageMs !== null && ageMs > 60_000);
+  /* Stale by its own source's refresh: CoinGecko updates a coin every 20–60s, a live feed constantly (lib/market/priceSource.ts). */
+  const stale = status === "error" || (row !== null && now !== null && isStale(row.source, row.publishedAt, now));
   const decimals = priceDecimals(row?.price);
-  /* A feed Pyth's plan does not cover is priced from a stand-in, named here (lib/market/pyth/standIn.ts). */
+  /* The source that priced this row — CoinGecko as the price of record, else Pyth or a stand-in (lib/market/prices.ts). */
+  const source = row ? sourceOf(row) : null;
   const label =
-    status === "loading" && !row ? t("Connecting to Pyth") : status === "error" && !row ? t("Pyth unavailable") : SOURCE_NAME[row?.source ?? "pyth"];
+    status === "loading" && !row ? t("Connecting to prices") : status === "error" && !row ? t("Prices unavailable") : PRICE_SOURCE_NAME[source ?? "pyth"];
   const clock =
     now === null
       ? "—"
@@ -525,7 +518,14 @@ function FeedFooter({
             )}
           />
           <span className="shrink-0">
-            {label}
+            {/* CoinGecko's attribution: its name, linked, wherever its price is shown. */}
+            {source === "coingecko" ? (
+              <a href={COINGECKO_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">
+                {label}
+              </a>
+            ) : (
+              label
+            )}
             {row && now !== null
               ? stale
                 ? t(" · stale, updated {age}", { age: age(row.publishedAt, now, t.locale) })
@@ -534,7 +534,8 @@ function FeedFooter({
           </span>
           {row && (
             <span className="hidden truncate @2xl:inline">
-              {t(" · ±{confidence} confidence · {publisherCount} publishers", { confidence: formatPrice(row.confidence, decimals), publisherCount: row.publisherCount })}
+              {/* Pyth's confidence and publisher count describe Pyth's price, so only a Pyth row shows them. */}
+              {source === "pyth" && t(" · ±{confidence} confidence · {publisherCount} publishers", { confidence: formatPrice(row.confidence, decimals), publisherCount: row.publisherCount })}
               {row.marketSession && row.marketSession !== "regular" ? t(" · {marketSession} session", { marketSession: t(row.marketSession) }) : ""}
             </span>
           )}
@@ -828,7 +829,7 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
 
       {feedStatus === "error" && (
         <p role="status" className="type-label border-t border-border-subtle bg-negative-bg px-5 py-2 text-text-secondary">
-          {row ? `${t("Showing the last price Pyth returned.")} ${feedError ?? ""}`.trim() : (feedError ?? t("Pyth prices are unavailable."))}
+          {row ? `${t("Showing the last price returned.")} ${feedError ?? ""}`.trim() : (feedError ?? t("Prices are unavailable."))}
         </p>
       )}
 
@@ -1089,7 +1090,7 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
               body={
                 tvSymbol
                   ? t("The {symbol} chart did not load. Check the connection and reload, or switch interval to retry.", { symbol })
-                  : t("Pyth prices {symbol}, but TradingView has no matching market, so there is no chart to show. The live price above is unaffected.", { symbol })
+                  : t("{symbol} has a live price, but TradingView has no matching market, so there is no chart to show. The live price above is unaffected.", { symbol })
               }
             />
           </div>

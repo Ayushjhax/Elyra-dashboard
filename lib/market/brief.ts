@@ -3,6 +3,7 @@ import type { AlertsResponse, PriceAlert } from "@/lib/alerts/types";
 import { formatCompactUsd, formatPriceUsd, formatQty, formatRelativeTime, formatUsd } from "@/lib/format";
 import { nearestLevels, type PivotLevels } from "@/lib/market/levels";
 import type { PriceRow } from "@/lib/market/pyth/types";
+import { PRICE_SOURCE_NAME } from "@/lib/market/priceSource";
 import type { PortfolioSnapshot } from "@/lib/portfolio/types";
 import { englishTranslator, type Translator } from "@/lib/i18n/translate";
 
@@ -92,7 +93,10 @@ export function structureLine(
   return {
     kind: "ready",
     text: `${parts.join(comma)}${stop}`,
-    source: `Pyth${row.high24h !== null ? t(" · exchange 24h range") : ""}${levels !== null ? t(" · prior-day pivots") : ""}${age}`,
+    /* Each part names where it came from: the price's own source, the 24h
+       range's (CoinGecko's when it priced the row, else an exchange's), and
+       Pyth for the EMA when Pyth did not price the row itself. */
+    source: `${PRICE_SOURCE_NAME[row.source ?? "pyth"]}${row.emaPrice > 0 && (row.source ?? "pyth") !== "pyth" ? t(" · Pyth EMA") : ""}${row.high24h !== null ? (row.statsSource === "coingecko" ? t(" · CoinGecko 24h range") : t(" · exchange 24h range")) : ""}${levels !== null ? t(" · prior-day pivots") : ""}${age}`,
   };
 }
 

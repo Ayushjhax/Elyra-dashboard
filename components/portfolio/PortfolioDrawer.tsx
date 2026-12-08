@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useFundWallet } from "@privy-io/react-auth/solana";
 import {
   ArrowLeftRight,
   ArrowRight,
   Coins,
+  DoorOpen,
   Eye,
   EyeOff,
   Plus,
@@ -27,6 +29,7 @@ import { NetworkMark } from "@/components/wallet/NetworkMark";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EVM_CHAIN_KEYS, EVM_CHAINS, evmChainNamed, type EvmChainKey } from "@/lib/evm/chains";
 import { swapTokenFor } from "@/lib/evm/swap";
+import { exitSelectionFor, exitWatchHref } from "@/lib/exitWatch/present";
 import { formatAge, formatPct, truncateMiddle } from "@/lib/format";
 import { useTickerLogos } from "@/lib/market/tickerLogos";
 import { evmChainOf, onSolanaWallet, onSuiWallet } from "@/lib/portfolio/chain";
@@ -399,14 +402,19 @@ function HoldingRow({
   logo,
   onSwap,
   actionColumn,
+  exitColumn,
 }: {
   holding: SpotHolding;
   logo: { logo: string | null; fallbackLogo: string | null };
   onSwap: ((holding: SpotHolding) => void) | null;
   /** Some row in the list has an action, so every row keeps its column. */
   actionColumn: boolean;
+  /** Some row has an exit check, so every row keeps that column too. */
+  exitColumn: boolean;
 }) {
   const t = useT();
+  /* Exit Watch, for what this account's Solana wallet could sell into USDC — unverified tokens included, named there by address. */
+  const exit = exitSelectionFor(holding);
   return (
     <li className="group flex items-center gap-3 border-b border-border-subtle px-3 py-2.5 transition-colors duration-[var(--dur-fast)] ease-brand last:border-b-0 hover:bg-surface-hover">
       {/* An unverified token never borrows the real one's artwork: a fake
@@ -460,6 +468,24 @@ function HoldingRow({
           <Quantity value={holding.quantity} /> {holding.symbol}
         </span>
       </div>
+      {exit !== null ? (
+        <Tip label={t("Exit check for {symbol}", { symbol: holding.symbol })}>
+          <Link
+            href={exitWatchHref(exit, { run: true })}
+            aria-label={t("Exit check for {symbol}", { symbol: holding.symbol })}
+            className={cn(
+              "grid size-8 shrink-0 place-items-center rounded-control text-text-muted",
+              "transition-colors duration-[var(--dur-fast)] ease-brand",
+              "hover:bg-surface-hover hover:text-text-primary active:bg-surface-panel",
+              onSwap === null && !actionColumn && "-mr-1.5",
+            )}
+          >
+            <DoorOpen size={15} strokeWidth={1.5} aria-hidden />
+          </Link>
+        </Tip>
+      ) : (
+        exitColumn && <span aria-hidden className={cn("size-8 shrink-0", onSwap === null && !actionColumn && "-mr-1.5")} />
+      )}
       {onSwap !== null ? (
         <IconButton label={t("Swap {symbol}", { symbol: holding.symbol })} onClick={() => onSwap(holding)} className="-mr-1.5">
           <ArrowLeftRight size={15} strokeWidth={1.5} aria-hidden />
@@ -502,6 +528,7 @@ function HoldingsPanel({
   }
   const swappable = (holding: SpotHolding) => holding.verified && canSwap(holding);
   const actionColumn = view.holdings.some(swappable);
+  const exitColumn = view.holdings.some((holding) => exitSelectionFor(holding) !== null);
   return (
     <ul className={cn(card, "list-none overflow-hidden")}>
       {view.holdings.map((holding) => (
@@ -511,6 +538,7 @@ function HoldingsPanel({
           logo={logos(holding.symbol)}
           onSwap={swappable(holding) ? onSwap : null}
           actionColumn={actionColumn}
+          exitColumn={exitColumn}
         />
       ))}
     </ul>

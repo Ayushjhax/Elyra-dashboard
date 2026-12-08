@@ -1,6 +1,10 @@
 import "server-only";
 
 import { fetchJson } from "@/lib/market/http";
+import type { TokenQuote } from "@/lib/market/coingecko/parse";
+import type { MarkSource } from "@/lib/market/pyth/types";
+import { coingeckoOnchainPrices, coingeckoTokenPrices } from "@/lib/providers/coingecko";
+import { chooseMark, freshAggregate, type Mark } from "@/lib/solana/marks";
 
 /* ---------------------------------------------------------------------------
    What an SPL mint actually is.
@@ -37,9 +41,11 @@ import { fetchJson } from "@/lib/market/http";
    metadata and never contributes to a USD total, so no airdrop can move the
    figure this dashboard displays.
 
-   Prices here are Jupiter's, not Pyth's. Pyth is this app's source of truth
-   for the markets it carries, and SOL is priced there; Jupiter covers the
-   long tail Pyth has no feed for. Anything mixing the two says which is which.
+   Prices are CoinGecko's, by mint — its cross-venue price for a listed coin,
+   else its on-chain price from the token's best pool — with Jupiter's price
+   only as the last resort while CoinGecko cannot answer (lib/solana/marks.ts
+   holds the order). Each token carries the source that marked it and when,
+   and the screen names both. SOL itself is priced by the price of record.
 --------------------------------------------------------------------------- */
 
 export interface TokenMeta {
@@ -47,8 +53,11 @@ export interface TokenMeta {
   symbol: string;
   name: string;
   decimals: number;
-  /** Jupiter's USD price. Null when the token has no priceable market. */
+  /** USD price by mint (see the header for the order). Null when no source prices it. */
   usdPrice: number | null;
+  /** Which source marked it, and when that source observed the price; null when unpriced. */
+  priceSource: MarkSource | null;
+  pricedAt: string | null;
   icon: string | null;
   /**
    * Present in Jupiter's verified index.
@@ -98,7 +107,7 @@ let indexAt = 0;
 /** Coalesces concurrent misses so a cold start makes one 4.7MB request, not N. */
 let indexInFlight: Promise<Map<string, IndexEntry> | null> | null = null;
 
-const priceCache = new Map<string, { price: number | null; at: number }>();
+const priceCache = new Map<string, { mark: Mark | null; at: number }>();
 
 interface JupiterToken {
   id: string;
@@ -169,22 +178,11 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 type PriceResponse = Record<string, { usdPrice?: number | null } | undefined>;
 
-/** Fresh prices for a bounded set of mints. Misses are cached too, as null. */
-async function pricesFor(mints: string[]): Promise<Map<string, number | null>> {
-  const now = Date.now();
-  const out = new Map<string, number | null>();
-  const missing: string[] = [];
-
-  for (const mint of mints) {
-    const hit = priceCache.get(mint);
-    if (hit !== undefined && now - hit.at < PRICE_TTL_MS) out.set(mint, hit.price);
-    else missing.push(mint);
-  }
-
-  if (missing.length === 0) return out;
-
+/** Jupiter's price for mints neither CoinGecko read answered. */
+async function jupiterPrices(mints: string[]): Promise<PriceResponse> {
+  if (mints.length === 0) return {};
   const batches = await Promise.all(
-    chunk(missing, PRICE_CHUNK).map(async (group) => {
+    chunk(mints, PRICE_CHUNK).map(async (group) => {
       try {
         return await fetchJson<PriceResponse>({
           source: "jupiter-price",
@@ -197,15 +195,39 @@ async function pricesFor(mints: string[]): Promise<Map<string, number | null>> {
     }),
   );
 
-  const merged: PriceResponse = Object.assign({}, ...batches) as PriceResponse;
+  return Object.assign({}, ...batches) as PriceResponse;
+}
+
+/** Fresh marks for a bounded set of mints. Misses are cached too, as null. */
+async function pricesFor(mints: string[]): Promise<Map<string, Mark | null>> {
+  const now = Date.now();
+  const out = new Map<string, Mark | null>();
+  const missing: string[] = [];
+
+  for (const mint of mints) {
+    const hit = priceCache.get(mint);
+    if (hit !== undefined && now - hit.at < PRICE_TTL_MS) out.set(mint, hit.mark);
+    else missing.push(mint);
+  }
+
+  if (missing.length === 0) return out;
+
+  /* Each read asks only for what the one before it left unpriced, and a read
+     that fails costs its mints that source, never the wallet. */
+  const fetchedAt = new Date(now).toISOString();
+  const aggregate = await coingeckoTokenPrices("solana", missing).catch(() => new Map<string, TokenQuote>());
+  const afterAggregate = missing.filter((mint) => !freshAggregate(aggregate.get(mint), now));
+  const onchain = await coingeckoOnchainPrices("solana", afterAggregate).catch(() => new Map<string, TokenQuote>());
+  const forJupiter = afterAggregate.filter((mint) => onchain.get(mint) === undefined);
+  const jupiter = await jupiterPrices(forJupiter);
 
   for (const mint of missing) {
-    const raw = merged[mint]?.usdPrice;
-    const price = typeof raw === "number" ? raw : null;
+    const raw = jupiter[mint]?.usdPrice;
+    const mark = chooseMark({ aggregate: aggregate.get(mint), onchain: onchain.get(mint), jupiter: typeof raw === "number" ? raw : null, fetchedAt, now });
     /* Cached either way. A token with no market must not be re-asked about
        every thirty seconds for the rest of the session. */
-    priceCache.set(mint, { price, at: now });
-    out.set(mint, price);
+    priceCache.set(mint, { mark, at: now });
+    out.set(mint, mark);
   }
 
   return out;
@@ -222,6 +244,7 @@ async function pricesFor(mints: string[]): Promise<Map<string, number | null>> {
  */
 export async function resolveTokens(
   mints: readonly string[],
+  options: { priced?: boolean } = {},
 ): Promise<Map<string, TokenMeta>> {
   const resolved = new Map<string, TokenMeta>();
 
@@ -232,7 +255,8 @@ export async function resolveTokens(
      poll — an unstable choice would make tokens flicker in and out. */
   const held = [...new Set(mints)].filter((mint) => known.has(mint)).sort();
   const priced = held.slice(0, MAX_PRICED);
-  const prices = await pricesFor(priced);
+  /* A caller that wants only names and icons spends no price reads. */
+  const prices = options.priced === false ? new Map<string, Mark | null>() : await pricesFor(priced);
 
   for (const mint of held) {
     const entry = known.get(mint);
@@ -242,7 +266,9 @@ export async function resolveTokens(
       symbol: entry.symbol,
       name: entry.name,
       decimals: entry.decimals,
-      usdPrice: prices.get(mint) ?? null,
+      usdPrice: prices.get(mint)?.price ?? null,
+      priceSource: prices.get(mint)?.source ?? null,
+      pricedAt: prices.get(mint)?.at ?? null,
       icon: entry.icon,
       verified: true,
     });

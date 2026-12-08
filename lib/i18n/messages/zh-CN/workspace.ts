@@ -107,8 +107,6 @@ export const workspace: Messages = {
     "将 {symbol} 加入自选",
   "Add a market":
     "添加市场",
-  "Add a market to follow its live Pyth price here.":
-    "添加一个市场，即可在这里跟踪其 Pyth 实时价格。",
   "Alert fired":
     "提醒已触发",
   "Alert price in USD":
@@ -155,8 +153,6 @@ export const workspace: Messages = {
     "图表周期",
   "Chart unavailable":
     "图表不可用",
-  "Check the Pyth connection, then retry.":
-    "请检查 Pyth 连接后重试。",
   "Clear filters":
     "清除筛选",
   "Click the chart to zoom and inspect":
@@ -175,8 +171,6 @@ export const workspace: Messages = {
     "连接钱包后即可设置价格规则。Elyra 会监控它们，并在穿越时通过 Telegram 通知你。",
   "Connect to see your trading activity":
     "连接后查看你的交易动态",
-  "Connecting to Pyth":
-    "正在连接 Pyth",
   "Consensus":
     "共识",
   "Could not reach the tracker":
@@ -405,16 +399,6 @@ export const workspace: Messages = {
     "处理中",
   "Pyth could not be reached. Check PYTH_API_KEY and retry.":
     "无法连接 Pyth。请检查 PYTH_API_KEY 后重试。",
-  "Pyth live":
-    "Pyth 实时",
-  "Pyth and other sources live":
-    "Pyth 与其他来源实时",
-  "Pyth prices {symbol}, but TradingView has no matching market, so there is no chart to show. The live price above is unaffected.":
-    "Pyth 为 {symbol} 报价，但 TradingView 没有对应的市场，因此无法显示图表。上方的实时价格不受影响。",
-  "Pyth prices are unavailable.":
-    "Pyth 价格不可用。",
-  "Pyth unavailable":
-    "Pyth 不可用",
   "Re-arm":
     "重新启用",
   "Re-arm {name}":
@@ -491,8 +475,6 @@ export const workspace: Messages = {
     "在这里显示穿越——设置 Telegram 之前不会发送任何内容",
   "Showing seeded demo signals":
     "正在显示演示用的种子信号",
-  "Showing the last price Pyth returned.":
-    "显示的是 Pyth 返回的最新价格。",
   "Sign in to set alerts on {symbol}.":
     "登录后即可为 {symbol} 设置提醒。",
   "Sign-in is not configured (NEXT_PUBLIC_PRIVY_APP_ID).":

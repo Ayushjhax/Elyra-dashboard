@@ -74,6 +74,10 @@ const SOURCES = [
   "supabase/migrations/0035_scout.sql",
   "supabase/migrations/0036_arena_leagues.sql",
   "supabase/migrations/0037_desk.sql",
+  "supabase/migrations/0038_exit_watch_snapshots.sql",
+  "supabase/migrations/0039_exit_watch_alerts.sql",
+  "supabase/migrations/0040_exit_watch_sales.sql",
+  "supabase/migrations/0041_exit_watch_receipts.sql",
 ];
 
 /** The signals repo's migration, which is not checked out on every machine. */

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { UpstreamError } from "@/lib/market/http";
 import { pythConfigured } from "@/lib/market/pyth/catalog";
-import { pricesForIds } from "@/lib/market/pyth/client";
+import { pricesForIds } from "@/lib/market/prices";
 import { isSolanaAddress } from "@/lib/solana/address";
 import { clusterOf, type Cluster } from "@/lib/solana/cluster";
 import {
@@ -27,10 +27,11 @@ import type { WalletResponse } from "@/lib/wallet/types";
    RPC proxy on someone else's paid endpoint, and the quota is drained by
    whoever finds it first.
 
-   Prices come from two places and the response says which is which. SOL is
-   priced by Pyth, this app's source of truth for every market it carries.
-   SPL tokens are priced by Jupiter, because Pyth has no feed for most of
-   them. Neither is ever guessed: a missing price is null and the holding is
+   Every price names its source and time. SOL is priced at the price of
+   record (lib/market/prices.ts: CoinGecko, then Pyth). SPL tokens are
+   marked by mint (lib/solana/tokens.ts: CoinGecko's aggregate, its on-chain
+   pool price, then Jupiter's), because Pyth prices assets, not mints.
+   Nothing is ever guessed: a missing price is null and the holding is
    listed as uncounted.
 --------------------------------------------------------------------------- */
 
@@ -117,7 +118,7 @@ export async function GET(request: Request): Promise<NextResponse<WalletResponse
   const byMint = foldAccounts(accounts);
 
   /* Both upstreams are optional to the answer, so neither may reject it.
-     Pyth down means no USD figure; Jupiter down means no tickers. */
+     No SOL price means no USD figure; Jupiter's index down means no tickers. */
   const [metaResult, solPriceResult] = await Promise.allSettled([
     resolveTokens([...byMint.keys()]),
     pythConfigured() ? pricesForIds([SOL_FEED_ID]) : Promise.resolve([]),
@@ -125,10 +126,11 @@ export async function GET(request: Request): Promise<NextResponse<WalletResponse
 
   const meta: Map<string, TokenMeta> =
     metaResult.status === "fulfilled" ? metaResult.value : new Map();
-  const solUsd =
+  const solRow =
     solPriceResult.status === "fulfilled"
-      ? (solPriceResult.value.find((row) => row.id === SOL_FEED_ID)?.price ?? null)
-      : null;
+      ? solPriceResult.value.find((row) => row.id === SOL_FEED_ID)
+      : undefined;
+  const solUsd = solRow?.price ?? null;
 
   /* An unreachable genesis hash means the cluster is unproven, not that it is
      wrong — "unknown" reads as a warning in the UI, which is the correct
@@ -144,6 +146,8 @@ export async function GET(request: Request): Promise<NextResponse<WalletResponse
     held: byMint,
     meta,
     solUsd,
+    solPriceSource: solRow?.source ?? (solRow ? "pyth" : null),
+    solPricedAt: solRow?.publishedAt ?? null,
     fetchedAt: new Date().toISOString(),
   });
 

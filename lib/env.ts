@@ -70,6 +70,10 @@ type OptionalKey =
   | "APP_URL"
   | "SEC_USER_AGENT"
   | "SEC_MAX_RPS"
+  /* CoinGecko, Elyra's price of record (lib/providers/coingecko.ts): a paid
+     plan's key, else a Demo key, else the keyless public API. */
+  | "COINGECKO_PRO_API_KEY"
+  | "COINGECKO_API_KEY"
   | "TOKENOMIST_API_KEY"
   | "COINMARKETCAL_API_KEY"
   /* The Desk (lib/desk/roster.ts): each seat's key and model. */

@@ -357,7 +357,9 @@ export async function jupiterSwapQuote(
     );
   }
 
-  const order = result.data;
+  /* The order carries the same fee and router fields as a quote-only one;
+     read as optional, they change nothing for a caller that ignores them. */
+  const order = result.data as QuoteOnlyResponse;
   if (typeof order.outAmount !== "string" || order.outAmount.length === 0) {
     return fail<SwapQuote>(
       "jupiter",
@@ -365,6 +367,7 @@ export async function jupiterSwapQuote(
       "No route was found for that pair and size.",
     );
   }
+  const networkFees = networkFeesOf(order);
 
   const impact =
     typeof order.priceImpactPct === "string"
@@ -396,9 +399,225 @@ export async function jupiterSwapQuote(
          own freshness policy rather than a claim about theirs: past this the
          confirmation step re-quotes and compares before it will execute. */
       expiresAt: new Date(Date.now() + 20_000).toISOString(),
+      ...(typeof order.swapMode === "string" ? { swapMode: order.swapMode } : {}),
+      ...(typeof order.feeBps === "number" && Number.isInteger(order.feeBps) && order.feeBps >= 0 ? { feeBps: order.feeBps } : {}),
+      ...(typeof order.feeMint === "string" && order.feeMint.length > 0 ? { feeMint: order.feeMint } : {}),
+      ...(typeof order.router === "string" && order.router.length > 0 ? { router: order.router } : {}),
+      ...(networkFees === null ? {} : { networkFees }),
     },
     "jupiter",
   );
+}
+
+/* ---------------------------------------------------------------------------
+   Quote-only orders — Exit Watch's indicative estimates
+
+   The same /swap/v2/order, asked WITHOUT a taker. Jupiter's docs: with no
+   taker the response is a quote and `transaction` is null — a price check,
+   with nothing to sign. That is exactly the estimate Exit Watch needs, and
+   it keeps estimates and orders apart by construction: nothing returned here
+   can be executed, and `jupiterSwapQuote` above remains the one path that
+   builds a signable order, for the session's wallet, in the swap dialog.
+
+   No optional parameters are sent. Any of them (slippage, exclusions) puts
+   the order in "manual" mode and can narrow which routers compete, and the
+   estimate should be what the swap dialog's own order would be offered.
+
+   Verified against the live API while writing this: a priced quote is 200
+   with `transaction: null`; "no route" and an amount below what any router
+   will quote are the same 400 `{"error":"Failed to get quotes"}`; an
+   unknown mint is a 400 naming it. Exit Watch tells the floor from a
+   missing market by comparing sizes (lib/exitWatch/engine.ts).
+--------------------------------------------------------------------------- */
+
+export interface IndicativeQuoteRequest {
+  inputMint: string;
+  outputMint: string;
+  /** Base units of the input mint, as a string. */
+  amount: string;
+}
+
+export interface IndicativeQuote {
+  inputMint: string;
+  outputMint: string;
+  /** Base units, as strings. `inAmount` is held to the amount asked. */
+  inAmount: string;
+  outAmount: string;
+  /** Jupiter's worst case after its own slippage setting, base units. */
+  minOutAmount: string | null;
+  /** In percent, from `priceImpact` (Jupiter's `priceImpactPct` is deprecated). */
+  priceImpactPct: string | null;
+  /** Total fee rate, already inside `outAmount`. */
+  feeBps: number | null;
+  feeMint: string | null;
+  router: string | null;
+  routeLabels: string[];
+  /** Jupiter's id for this quote. A reference only: nothing here can be executed. */
+  requestId: string | null;
+  /** Network fees Jupiter priced for this order, or null when it priced none (see `networkFeesOf`). */
+  networkFees: QuoteNetworkFees | null;
+  quotedAt: string;
+}
+
+/** Solana network fees as Jupiter states them on an order, in lamports. Never inside `outAmount`. */
+export interface QuoteNetworkFees {
+  signatureLamports: string;
+  prioritizationLamports: string;
+  rentLamports: string;
+  totalLamports: string;
+  /** Who Jupiter says pays them; null when it names nobody. */
+  payer: string | null;
+}
+
+interface QuoteOnlyResponse extends OrderResponse {
+  swapMode?: string;
+  priceImpact?: number | string;
+  feeBps?: number;
+  feeMint?: string;
+  router?: string;
+  signatureFeeLamports?: number | string;
+  signatureFeePayer?: string | null;
+  prioritizationFeeLamports?: number | string;
+  prioritizationFeePayer?: string | null;
+  rentFeeLamports?: number | string;
+  rentFeePayer?: string | null;
+}
+
+const INTEGER = /^\d+$/;
+
+/** Reads Jupiter's 400 bodies into what they mean, in this adapter's words. */
+function classifyOrderError(status: number, body: string): { code: "NOT_FOUND" | "INVALID_REQUEST"; message: string } | null {
+  if (status !== 400) return null;
+  let error: unknown;
+  try {
+    error = (JSON.parse(body) as { error?: unknown }).error;
+  } catch {
+    return null;
+  }
+  if (typeof error !== "string") return null;
+  if (error === "Failed to get quotes") return { code: "NOT_FOUND", message: "Jupiter found no route for this pair at this size." };
+  if (error.includes("not a valid token mint")) return { code: "INVALID_REQUEST", message: "Jupiter does not recognise this token mint." };
+  return null;
+}
+
+function lamports(value: unknown): bigint | null {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  if (typeof value === "string" && INTEGER.test(value)) return BigInt(value);
+  return null;
+}
+
+/**
+ * The network fees on an order, when Jupiter actually priced them.
+ *
+ * Verified live (2026-12-08): asked with no taker, the order carries
+ * `signatureFeeLamports`, `prioritizationFeeLamports` and `rentFeeLamports`
+ * as 0 with every payer null — not "free", but "not computed for anyone",
+ * since fees depend on the wallet that signs. So they count as priced only
+ * when Jupiter names a payer or states a non-zero amount; otherwise this is
+ * null and the estimate says network fees are not included.
+ */
+export function networkFeesOf(order: QuoteOnlyResponse): QuoteNetworkFees | null {
+  const signature = lamports(order.signatureFeeLamports);
+  const prioritization = lamports(order.prioritizationFeeLamports);
+  const rent = lamports(order.rentFeeLamports);
+  const payers = [order.signatureFeePayer, order.prioritizationFeePayer, order.rentFeePayer].filter(
+    (payer): payer is string => typeof payer === "string" && payer.length > 0,
+  );
+  const zero = BigInt(0);
+  const total = (signature ?? zero) + (prioritization ?? zero) + (rent ?? zero);
+  if (signature === null && prioritization === null && rent === null) return null;
+  if (payers.length === 0 && total === zero) return null;
+  return {
+    signatureLamports: (signature ?? zero).toString(),
+    prioritizationLamports: (prioritization ?? zero).toString(),
+    rentLamports: (rent ?? zero).toString(),
+    totalLamports: total.toString(),
+    payer: payers[0] ?? null,
+  };
+}
+
+/**
+ * Holds a quote-only response to the question asked. A response for another
+ * pair, another amount or another mode is a malformed answer, not a quote;
+ * an output of zero is no route at this size.
+ */
+export function parseIndicativeQuote(
+  body: unknown,
+  request: IndicativeQuoteRequest,
+  quotedAt: string,
+): { ok: true; quote: IndicativeQuote } | { ok: false; code: "NOT_FOUND" | "UPSTREAM_UNAVAILABLE"; message: string } {
+  if (body === null || typeof body !== "object") return { ok: false, code: "UPSTREAM_UNAVAILABLE", message: "Jupiter's answer was not a quote." };
+  const order = body as QuoteOnlyResponse;
+
+  if (order.inputMint !== request.inputMint || order.outputMint !== request.outputMint) {
+    return { ok: false, code: "UPSTREAM_UNAVAILABLE", message: "Jupiter answered for a different pair than the one asked." };
+  }
+  if (order.inAmount !== request.amount) {
+    return { ok: false, code: "UPSTREAM_UNAVAILABLE", message: "Jupiter answered for a different amount than the one asked." };
+  }
+  if (order.swapMode !== undefined && order.swapMode !== "ExactIn") {
+    return { ok: false, code: "UPSTREAM_UNAVAILABLE", message: "Jupiter answered in a mode other than exact input." };
+  }
+  if (typeof order.outAmount !== "string" || !INTEGER.test(order.outAmount)) {
+    return { ok: false, code: "NOT_FOUND", message: "Jupiter returned no output amount for this size." };
+  }
+  if (BigInt(order.outAmount) === BigInt(0)) {
+    return { ok: false, code: "NOT_FOUND", message: "Jupiter quoted no output at this size." };
+  }
+
+  const impact = typeof order.priceImpact === "number" ? order.priceImpact : typeof order.priceImpact === "string" ? Number(order.priceImpact) : Number.NaN;
+  return {
+    ok: true,
+    quote: {
+      inputMint: order.inputMint,
+      outputMint: order.outputMint,
+      inAmount: order.inAmount,
+      outAmount: order.outAmount,
+      minOutAmount: typeof order.otherAmountThreshold === "string" && INTEGER.test(order.otherAmountThreshold) ? order.otherAmountThreshold : null,
+      priceImpactPct: Number.isFinite(impact) ? String(impact) : null,
+      feeBps: typeof order.feeBps === "number" && Number.isFinite(order.feeBps) ? order.feeBps : null,
+      feeMint: typeof order.feeMint === "string" ? order.feeMint : null,
+      router: typeof order.router === "string" ? order.router : null,
+      routeLabels: (order.routePlan ?? []).map((leg) => leg.swapInfo?.label).filter((label): label is string => typeof label === "string"),
+      requestId: typeof order.requestId === "string" ? order.requestId : null,
+      networkFees: networkFeesOf(order),
+      quotedAt,
+    },
+  };
+}
+
+/**
+ * An indicative quote: what Jupiter would pay for `amount` right now,
+ * with no wallet named and nothing signable.
+ *
+ * Never cached — a quote is a moment. Retried once on a rate limit, a
+ * timeout or an outage, which is safe here and only here: asking for a price
+ * again commits nobody to anything, whereas `jupiterSwapQuote` builds a
+ * transaction and is never retried. Works without JUPITER_API_KEY at
+ * Jupiter's keyless rate.
+ */
+export async function jupiterIndicativeQuote(request: IndicativeQuoteRequest): Promise<ToolResult<IndicativeQuote>> {
+  const amount = request.amount.trim();
+  if (!INTEGER.test(amount) || BigInt(amount) === BigInt(0)) {
+    return fail<IndicativeQuote>("jupiter", "INVALID_REQUEST", "The amount must be a positive integer in the input mint's base units.");
+  }
+  const asked = { ...request, amount };
+  const params = new URLSearchParams({ inputMint: asked.inputMint, outputMint: asked.outputMint, amount });
+
+  const result = await providerFetch<unknown>({
+    provider: "jupiter",
+    url: `${GATEWAY}/swap/v2/order?${params.toString()}`,
+    headers: headers(),
+    timeoutMs: 8_000,
+    attempts: 2,
+    classifyError: classifyOrderError,
+  });
+  if (!result.ok || result.data === undefined) {
+    return fail<IndicativeQuote>("jupiter", result.error?.code ?? "UPSTREAM_UNAVAILABLE", result.error?.message ?? "No quote was returned.");
+  }
+
+  const parsed = parseIndicativeQuote(result.data, asked, result.asOf);
+  return parsed.ok ? ok<IndicativeQuote>(parsed.quote, "jupiter", { asOf: result.asOf }) : fail<IndicativeQuote>("jupiter", parsed.code, parsed.message);
 }
 
 /* ---------------------------------------------------------------------------

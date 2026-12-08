@@ -17,9 +17,12 @@ import { useElyraStore } from "@/lib/store";
 import { useFlash } from "@/lib/useFlash";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/client";
+import { PriceSources } from "@/components/ui/PriceSources";
 
 /* ---------------------------------------------------------------------------
-   The watchlist: live Pyth prices for the markets the operator follows.
+   The watchlist: live prices for the markets the operator follows, from
+   the price of record (CoinGecko, else Pyth — lib/market/prices.ts), each
+   source named in the footer.
 
    Selecting a row sets the selected market — the store's spine — so the
    chart, its header, the trading table's ordering and the agent's suggested
@@ -270,7 +273,7 @@ export function WatchlistWidget({ open, onOpenChange, controls }: WidgetProps) {
           <EmptyState
             icon={Search}
             title={t("Nothing on the watchlist")}
-            body={t("Add a market to follow its live Pyth price here.")}
+            body={t("Add a market to follow its live price here.")}
           />
         ) : resolving ? (
           <ul aria-busy="true" aria-label={t("Loading the watchlist")} className="list-none space-y-1">
@@ -315,13 +318,16 @@ export function WatchlistWidget({ open, onOpenChange, controls }: WidgetProps) {
             feed.status === "live" ? "bg-positive" : feed.status === "error" ? "bg-negative" : "bg-text-muted",
           )}
         />
-        {feed.status === "live"
-          ? [...feed.rows.values()].some((row) => row.source !== undefined && row.source !== "pyth")
-            ? t("Pyth and other sources live")
-            : t("Pyth live")
-          : feed.status === "error"
-            ? t("Prices delayed")
-            : t("Connecting")}{" "}{t("· USD")}
+        {feed.status === "live" ? (
+          <span>
+            {/* Every source that priced a row, named — CoinGecko first, as the price of record. */}
+            {t("Live prices from")} <PriceSources rows={feed.rows.values()} />
+          </span>
+        ) : feed.status === "error" ? (
+          t("Prices delayed")
+        ) : (
+          t("Connecting")
+        )}{" "}{t("· USD")}
       </p>
 
       <AssetSelectDialog open={pickerOpen} onOpenChange={setPickerOpen} />

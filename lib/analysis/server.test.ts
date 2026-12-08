@@ -21,7 +21,7 @@ vi.mock("@/lib/providers/hyperliquid-public", async (original) => ({ ...(await o
 vi.mock("@/lib/research/sentiment", () => ({ sentimentRead: vi.fn() }));
 vi.mock("@/lib/passport/server", () => ({ readMint: state.readMint }));
 vi.mock("@/lib/market/pyth/catalog", () => ({ catalogue: state.catalogue }));
-vi.mock("@/lib/market/pyth/client", () => ({ pricesForSymbols: state.pythSymbols, pricesForIds: state.pythIds }));
+vi.mock("@/lib/market/prices", () => ({ pricesForSymbols: state.pythSymbols, pricesForIds: state.pythIds }));
 
 import { macroSnapshot, tokenOverview, tokenSafety } from "@/lib/analysis/server";
 
@@ -47,17 +47,29 @@ beforeEach(() => {
   state.search.mockImplementation(async (query: string) => ({ ok: true, data: [entry(query)] }));
   state.cgId.mockImplementation(async (symbol: string) => ({ id: symbol.toLowerCase(), name: symbol, rank: 10 }));
   state.cgMarkets.mockImplementation(async (ids: string[]) => ids.map((id) => ({ id, symbol: id.toUpperCase(), name: id, rank: 10, marketCapUsd: 5e9 })));
-  state.pythSymbols.mockResolvedValue([{ id: 1, price: 0.22 }]);
+  state.pythSymbols.mockResolvedValue([{ id: 1, price: 0.22, source: "coingecko", publishedAt: "2026-12-08T14:05:00.000Z" }]);
   state.rug.mockResolvedValue({ riskScore: 7, risks: [], lpLockedPct: 1 });
   state.readMint.mockResolvedValue({ decimals: 6, mintAuthority: null, freezeAuthority: null, extensions: [] });
 });
 
 describe("tokenOverview", () => {
-  it("reads a Solana token on Elyra's list from Jupiter and CoinGecko, priced by Pyth", async () => {
+  it("reads a Solana token on Elyra's list from Jupiter and CoinGecko, at the price of record with its source and time", async () => {
     const overview = await tokenOverview("jup");
     expect(state.search).toHaveBeenCalledWith(JUP);
     expect(state.cgId).toHaveBeenCalledWith("JUP");
-    expect(overview).toMatchObject({ symbol: "JUP", mint: JUP, price: { usd: 0.22, source: "pyth" }, market: { source: "coingecko" }, onSolana: { source: "jupiter" } });
+    expect(overview).toMatchObject({
+      symbol: "JUP",
+      mint: JUP,
+      price: { usd: 0.22, source: "coingecko", at: "2026-12-08T14:05:00.000Z" },
+      market: { source: "coingecko" },
+      onSolana: { source: "jupiter" },
+    });
+  });
+
+  it("names Pyth when the price of record fell back to it", async () => {
+    state.pythSymbols.mockResolvedValueOnce([{ id: 1, price: 0.21, source: "pyth", publishedAt: "2026-12-08T14:06:00.000Z" }]);
+    const overview = await tokenOverview("jup");
+    expect(overview.price).toEqual({ usd: 0.21, source: "pyth", at: "2026-12-08T14:06:00.000Z" });
   });
 
   it("reads SOL from CoinGecko alone — its mint would be wrapped SOL", async () => {
@@ -108,8 +120,8 @@ describe("macroSnapshot", () => {
   it("takes levels from Pyth where it carries them, else Yahoo, and reads the VIX", async () => {
     state.catalogue.mockResolvedValue({ byPythSymbol: new Map([["Equity.US.SPY/USD", { id: 11 }], ["Metal.XAU/USD", { id: 12 }]]) });
     state.pythIds.mockResolvedValue([
-      { id: 11, price: 718.5, marketSession: "regular" },
-      { id: 12, price: 3600, marketSession: "regular" },
+      { id: 11, price: 718.5, marketSession: "regular", source: "pyth" },
+      { id: 12, price: 3600, marketSession: "regular", source: "pyth" },
     ]);
     state.fetchJson.mockImplementation(async ({ url }: { url: string }) => {
       const level = url.includes("%5EVIX") ? 26.36 : url.includes("%5ETNX") ? 4.904 : 100;

@@ -200,6 +200,7 @@ async function alertsSummary(input: CommandInput): Promise<string> {
     `Liquidation warnings: <b>${state(preferences.liquidationAlerts)}</b>`,
     `Large moves: <b>${state(preferences.largeMoves)}</b> (over ${preferences.moveThresholdPct}%)`,
     `Daily summary: <b>${state(preferences.dailySummary)}</b>`,
+    `Exit Watch alerts: <b>${state(preferences.exitWatchAlerts)}</b>`,
     "",
     `Change these in Elyra: ${escapeText(appUrl())}`,
   ].join("\n");

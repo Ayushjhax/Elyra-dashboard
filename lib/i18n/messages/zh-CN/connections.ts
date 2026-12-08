@@ -407,4 +407,8 @@ export const connections: Messages = {
     "无法加载你的密钥。",
   "Your previous code no longer works.":
     "你之前的代码已失效。",
+  "Exit Watch alerts":
+    "Exit Watch 提醒",
+  "When selling a size you watch would cost more than your limit.":
+    "当卖出你监测的数量的成本超过你的上限时。",
 };

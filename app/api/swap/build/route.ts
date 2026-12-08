@@ -8,6 +8,8 @@ import { eligibility, requestCountry } from "@/lib/sunrise/eligibility";
 import type { StockSource } from "@/lib/sunrise/listing";
 import { checkedDecimals, previewSunriseSwap, sunriseSide, type Leg } from "@/lib/sunrise/swap";
 import { assetByMint, assetFor, parseSwapCommand, previewSwap, type SwapPreview, type UnlistedMint } from "@/lib/trade";
+import { linkForBuild, recordOrder, type BuildLink } from "@/lib/exitWatch/saleServer";
+import type { SaleLink } from "@/lib/exitWatch/sale";
 
 /* ---------------------------------------------------------------------------
    Step one of a swap: quote it, and hand back something signable.
@@ -53,6 +55,18 @@ import { assetByMint, assetFor, parseSwapCommand, previewSwap, type SwapPreview,
    question, have their mint account held to the issuer's freeze authority
    (`checkedDecimals`), and are quoted by Jupiter like any swap; the quote's
    ref comes back marked (`markStockRef`) so /api/swap/submit asks again.
+
+   ── A sale reviewed from Exit Watch ─────────────────────────────────────
+
+   A request may name an Exit Watch selection (`exitWatchSelection`, made by
+   POST /api/exit-watch/sales). It is then held to that selection before
+   anything is quoted — this account's, still live, the session's wallet,
+   the selected token into USDC for exactly the selected base units — and
+   the wallet's balance is read again; any mismatch is refused, with
+   nothing quoted. Every check above still applies. When the order is
+   signable it is recorded (lib/exitWatch/saleServer.ts) before its bytes
+   are returned, and the answer carries `exitWatch` for the dialog and for
+   /api/swap/submit. A request without a selection never reaches that code.
 --------------------------------------------------------------------------- */
 
 export const runtime = "nodejs";
@@ -107,6 +121,31 @@ export async function POST(request: Request) {
     fromSymbol: from.unlisted === null && from.sunrise === null ? parsed.fromSymbol : from.symbol,
     toSymbol: to.unlisted === null && to.sunrise === null ? parsed.toSymbol : to.symbol,
   };
+
+  /* Exit Watch: only a request that names a selection. */
+  let sale: Extract<BuildLink, { linked: true }> | null = null;
+  let unlinked: SaleLink | null = null;
+  if (body.exitWatchSelection !== undefined) {
+    const linked = await linkForBuild({
+      userId: session.userId,
+      owner: session.solanaAddress,
+      selectionId: body.exitWatchSelection,
+      fromMint: mintOf(from, swap.fromSymbol),
+      toMint: mintOf(to, swap.toSymbol),
+      amountText: swap.amountText,
+      sunriseRoute: (from.sunrise !== null || to.sunrise !== null) && (from.stockSource ?? to.stockSource ?? "sunrise") === "sunrise",
+    });
+    if (!linked.ok) {
+      return NextResponse.json(
+        { error: linked.error, code: linked.code, ...(linked.available === undefined ? {} : { available: linked.available }) },
+        { status: linked.status },
+      );
+    }
+    if (linked.linked) sale = linked;
+    else unlinked = linked.link;
+  }
+  const nothingLinked: SaleLink = { linked: false, code: "nothing_to_sign", reason: "There is nothing to sign for this quote, so nothing was linked." };
+  const asked = sale !== null || unlinked !== null;
 
   let preview: SwapPreview | { error: string };
   if (from.sunrise !== null || to.sunrise !== null) {
@@ -190,8 +229,18 @@ export async function POST(request: Request) {
         unsignedTransaction: null,
         quoteRef: null,
         signer: session.solanaAddress,
+        ...(asked ? { exitWatch: nothingLinked } : {}),
       });
     }
+  }
+
+  /* A sale from Exit Watch: the order is recorded before its bytes leave, or
+     no bytes leave. */
+  let exitWatch: SaleLink | null = unlinked;
+  if (sale !== null && session.userId !== null) {
+    const recorded = await recordOrder({ userId: session.userId, selection: sale.selection, benchmark: sale.benchmark, preview, now: Date.now() });
+    if (!recorded.ok) return NextResponse.json({ error: recorded.error, code: recorded.code }, { status: recorded.status });
+    exitWatch = recorded.link;
   }
 
   return NextResponse.json({
@@ -203,7 +252,15 @@ export async function POST(request: Request) {
        address must refuse to sign: Jupiter would reject the bytes anyway,
        and a person with two wallets deserves to be told which one. */
     signer: session.solanaAddress,
+    ...(asked ? { exitWatch: exitWatch ?? nothingLinked } : {}),
   });
+}
+
+/** The mint a side resolves to, as the quote will use it. */
+function mintOf(side: Side, symbol: string): string | null {
+  if (side.unlisted !== null) return side.unlisted.mint;
+  if (side.sunrise !== null) return side.sunrise.address;
+  return assetFor(symbol)?.mint ?? null;
 }
 
 interface Side {

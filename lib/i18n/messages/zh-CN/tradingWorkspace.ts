@@ -78,6 +78,8 @@ export const tradingWorkspace: Messages = {
     "填入输入框：{prompt}",
   "Set an alert on {symbol} at {title}":
     "为 {symbol} 设置提醒：{title}",
+  "More chart tools":
+    "更多图表工具",
   "Suggested prompts":
     "推荐提问",
   "Your portfolio activity will appear here once you start trading.":

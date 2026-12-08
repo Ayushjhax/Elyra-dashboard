@@ -5,6 +5,7 @@ import {
   CandlestickChart,
   Check,
   ChevronDown,
+  Ellipsis,
   LineChart,
   Maximize,
   Minimize,
@@ -146,13 +147,150 @@ function useNarrowerThan(ref: RefObject<HTMLElement | null>, width: number): boo
   return narrow;
 }
 
-/** One labelled figure in the header. */
-function Stat({ label, value }: { label: string; value: string }) {
+/**
+ * The toolbar's content width under which the secondary actions — drawing,
+ * Ask Elyra, reload, full screen — fold into one overflow menu, so the
+ * row of tools never runs into Trade. Measured: under 672px the intervals
+ * take their own row, and the icon-only tools row (four tools, three
+ * actions, Trade) needs about 392px; this leaves room for an armed-alert
+ * count. Trade is never folded.
+ */
+const OVERFLOW_TOOLBAR_PX = 420;
+
+/**
+ * One of the three 24h figures. The three sit in the cells of one
+ * equal-column grid; every label has one role and every value another, so
+ * the labels share a baseline and the values share the next — whatever the
+ * market, and however the price ticks.
+ */
+function Stat({ label, value }: { label: string; value: string | null }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="type-label whitespace-nowrap text-text-muted">{label}</span>
-      <span className="type-data whitespace-nowrap text-text-primary">{value}</span>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1 border-border-subtle",
+        /* On a phone the column gap alone separates them, so each column
+           holds a small token's eight decimals ($0.00000357). On their own
+           row the first figure starts on the inset and the others are
+           ruled off; in the one-row header each is ruled off from what
+           precedes it. */
+        "@[34rem]:border-l @[34rem]:pl-4 @[34rem]:first:border-l-0 @[34rem]:first:pl-0",
+        "@[62rem]:first:border-l @[62rem]:first:pl-4",
+      )}
+    >
+      <dt className="type-label truncate text-text-muted">{label}</dt>
+      {/* In the one-row header the value row is the price's height (32px),
+          and the value sits on the price's baseline: a 22px line at the
+          foot of that row, lifted 2px (measured against the figures stack). */}
+      <dd
+        title={value ?? undefined}
+        className={cn(
+          "type-data truncate font-sans tabular-nums @[34rem]:type-h2 @[62rem]:flex @[62rem]:h-8 @[62rem]:items-end @[62rem]:pb-0.5",
+          value === null ? "text-text-muted" : "text-text-primary",
+        )}
+      >
+        {value ?? "—"}
+      </dd>
     </div>
+  );
+}
+
+/**
+ * The toolbar's secondary actions, folded into one menu when the toolbar is
+ * too narrow to hold them beside the tools and Trade (OVERFLOW_TOOLBAR_PX).
+ * Each row does exactly what its toolbar button does.
+ */
+function ChartOverflow({
+  symbol,
+  drawing,
+  onDrawing,
+  onAsk,
+  askDisabled,
+  onReload,
+  canFullscreen,
+  fullscreen,
+  onFullscreen,
+}: {
+  symbol: string;
+  drawing: boolean;
+  onDrawing: (on: boolean) => void;
+  onAsk: () => void;
+  askDisabled: boolean;
+  onReload: () => void;
+  canFullscreen: boolean;
+  fullscreen: boolean;
+  onFullscreen: () => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const run = (action: () => void) => () => {
+    action();
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  const ROW = cn(
+    "type-body-sm flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-text-secondary",
+    "transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover hover:text-text-primary",
+    "disabled:opacity-50 disabled:hover:bg-transparent",
+  );
+
+  return (
+    <Popover
+      id="chart-more"
+      label={t("More chart tools")}
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      className="w-60 p-1.5"
+      trigger={
+        <Tip label={t("More chart tools")}>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-expanded={open}
+            aria-controls="chart-more"
+            aria-haspopup="dialog"
+            aria-label={t("More chart tools")}
+            onClick={() => setOpen(!open)}
+            className={cn(
+              TOOL,
+              "px-2",
+              open || drawing
+                ? "bg-surface-hover text-text-primary"
+                : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+            )}
+          >
+            <Ellipsis size={15} strokeWidth={1.5} aria-hidden />
+          </button>
+        </Tip>
+      }
+    >
+      <div className="flex flex-col">
+        <button type="button" aria-pressed={drawing} data-autofocus="" onClick={run(() => onDrawing(!drawing))} className={ROW}>
+          <PenTool size={15} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
+          <span className="min-w-0 flex-1">{t("Drawing toolbar")}</span>
+          <Check size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0", drawing ? "text-accent" : "opacity-0")} />
+        </button>
+        <button type="button" onClick={run(onAsk)} disabled={askDisabled} className={ROW}>
+          <Sparkles size={15} strokeWidth={1.5} aria-hidden className="shrink-0 text-agent-accent" />
+          <span className="min-w-0 flex-1">{t("Ask Elyra to analyze {symbol}", { symbol })}</span>
+        </button>
+        <button type="button" onClick={run(onReload)} className={ROW}>
+          <RotateCcw size={15} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
+          <span className="min-w-0 flex-1">{t("Reload the chart")}</span>
+        </button>
+        {canFullscreen && (
+          <button type="button" aria-pressed={fullscreen} onClick={run(onFullscreen)} className={ROW}>
+            {fullscreen ? (
+              <Minimize size={15} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
+            ) : (
+              <Maximize size={15} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
+            )}
+            <span className="min-w-0 flex-1">{fullscreen ? t("Exit full screen") : t("Full screen")}</span>
+          </button>
+        )}
+      </div>
+    </Popover>
   );
 }
 
@@ -333,10 +471,10 @@ function ToolbarMenu<T extends string>({
 }
 
 /**
- * The chart's legend, outside the plot: the live quote, the last COMPLETED
- * candle's close at the chart's interval, and — when the study is on — the
- * EMA 20 of those closes, each labelled so a forming candle's latest trade is
- * never read as a close. TradingView's own legend inside the plot shows the
+ * The chart's legend, outside the plot: the last COMPLETED candle's close at
+ * the chart's interval and — when the study is on — the EMA 20 of those
+ * closes, each labelled so a forming candle's latest trade is never read as a
+ * close (the header above names the live quote as one). TradingView's own legend inside the plot shows the
  * candle under the crosshair; the widget takes no labels from outside it.
  * The decision brief reads the same figures (lib/market/useChartFacts.ts).
  */
@@ -373,10 +511,6 @@ function ChartLegend({
 
   return (
     <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-      <div className="flex items-baseline gap-1.5">
-        <dt className="type-label text-text-secondary">{t("Live quote")}</dt>
-        <dd className="type-data-sm text-text-primary">{row ? formatPriceUsd(row.price) : "—"}</dd>
-      </div>
       <div className="flex items-baseline gap-1.5">
         <dt className="type-label text-text-secondary">{t("{interval} candle close", { interval: label })}</dt>
         <dd>{value(symbol === null ? null : (close?.value ?? null))}</dd>
@@ -508,7 +642,7 @@ function FeedFooter({
 
   return (
     <div className="@container border-t border-border-subtle">
-      <div className="flex items-center gap-4 px-4 py-2.5 compact:px-5">
+      <div className="flex items-center gap-4 px-4 py-2.5">
         <span className="type-label flex min-w-0 flex-1 items-center gap-1.5 text-text-muted">
           <span
             aria-hidden
@@ -575,6 +709,7 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
   const pivotsId = useId();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const iconOnly = useNarrowerThan(toolbarRef, LABELLED_TOOLBAR_PX);
+  const overflow = useNarrowerThan(toolbarRef, OVERFLOW_TOOLBAR_PX);
   /* The exchange sources list crypto only; nothing else has candles or pivots. */
   const candleSymbol = asset?.assetType === "crypto" ? symbol : null;
   /* The order ticket for the chart's market (components/trade/TradePanel), opened
@@ -715,6 +850,9 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
     };
   }, [tvSymbol, interval, chartStyle, indicators.ema, indicators.volume, drawing, symbol, containerId]);
 
+  const askAbout = () => askElyra(t("Analyze {symbol} right now", { symbol }));
+  const reload = () => setReloads((value) => value + 1);
+
   const toggleFullscreen = () => {
     const card = cardRef.current;
     if (!card) return;
@@ -736,78 +874,95 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
         fullscreen && "h-dvh rounded-none border-0",
       )}
     >
-      {/* Market header — one row where there is room for it: the market
-          and its selector, the price and its move, then the 24h range and
-          volume and the favourite. It wraps rather than shrinking type. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <button
-          type="button"
-          onClick={() => setPickerOpen(true)}
-          aria-haspopup="dialog"
-          aria-label={(asset === undefined || asset === null ? t("Change market, currently loading") : t("Change market, currently {name}", { name: asset.name }))}
-          className="-ml-1.5 flex min-w-0 items-center gap-2.5 rounded-control px-1.5 py-1 transition-colors hover:bg-surface-hover"
-        >
-          <CoinMark symbol={symbol} logo={asset?.logo ?? null} size={32} />
-          <span className="flex min-w-0 flex-col items-start">
-            <span className="flex items-center gap-1.5">
-              <span className="type-h2 truncate text-text-primary">
-                {asset ? `${asset.symbol} / ${asset.quoteCurrency}` : <span className="skeleton inline-block h-4 w-24 align-middle" />}
-              </span>
-              <ChevronDown size={14} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
-            </span>
-            <span className="type-label truncate text-text-muted">{asset?.name ?? ""}</span>
-          </span>
-        </button>
+      {/* Market header — a grid placed by the CARD's width, not the
+          viewport's, so it answers to the watchlist and the agent opening
+          beside the chart as well as to the screen.
 
-        <div className="flex items-center gap-2.5">
-          {/* Named, so the quote is never mistaken for a candle's close —
-              the legend under the toolbar carries the close separately. */}
-          {row && (
-            <span
-              className={cn(
-                "type-label inline-flex h-6 shrink-0 items-center gap-1.5 rounded-pill border px-2",
-                stale ? "border-border-subtle text-text-muted" : "border-accent-quiet text-text-primary",
-              )}
-            >
-              <span aria-hidden className={cn("size-1.5 rounded-pill", stale ? "bg-negative" : "bg-positive")} />
+          ≥ 62rem   market · quote · 24h figures · favourite, one row
+          ≥ 34rem   market · quote · favourite, the figures on a row of their own
+          below     market · favourite, then the quote, then the figures
+
+          The three 24h figures move as one group: a grid of three equal
+          columns, never split across rows. In the one-row header that grid
+          has a fixed width at the row's end, so a price growing a digit
+          moves nothing but the move beside it. */}
+      <div className="@container px-4 py-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 @[34rem]:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={(asset === undefined || asset === null ? t("Change market, currently loading") : t("Change market, currently {name}", { name: asset.name }))}
+            className="-ml-1.5 flex min-w-0 items-center gap-2.5 justify-self-start rounded-control px-1.5 py-1 transition-colors [grid-area:1/1] hover:bg-surface-hover"
+          >
+            <CoinMark symbol={symbol} logo={asset?.logo ?? null} size={32} />
+            <span className="flex min-w-0 flex-col items-start">
+              <span className="flex min-w-0 max-w-full items-center gap-1.5">
+                <span className="type-h2 truncate text-text-primary">
+                  {asset ? `${asset.symbol} / ${asset.quoteCurrency}` : <span className="skeleton inline-block h-4 w-24 align-middle" />}
+                </span>
+                <ChevronDown size={14} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-muted" />
+              </span>
+              <span className="type-label max-w-full truncate text-text-muted">{asset?.name ?? ""}</span>
+            </span>
+          </button>
+
+          {/* The quote, named, so it is never mistaken for a candle's close —
+              the legend under the toolbar carries the close separately. Its
+              label shares a role and a line with the figures' labels. */}
+          <div className="flex min-w-0 flex-col gap-1 [grid-area:2/1/3/3] @[34rem]:border-l @[34rem]:border-border-subtle @[34rem]:pl-6 @[34rem]:[grid-area:1/2]">
+            <span className={cn("type-label flex items-center gap-1.5", stale || !row ? "text-text-muted" : "text-text-secondary")}>
+              <span
+                aria-hidden
+                className={cn("size-1.5 shrink-0 rounded-pill", !row ? "bg-text-muted" : stale ? "bg-negative" : "bg-positive")}
+              />
               {stale ? t("Last quote") : t("Live quote")}
             </span>
-          )}
-          {row ? (
-            <span
-              aria-live="polite"
-              aria-label={stale ? t("Last quote {price}", { price: formatPriceUsd(row.price) }) : t("Live quote {price}", { price: formatPriceUsd(row.price) })}
-              className={cn(
-                /* The figures stack, not Fustat outright: Fustat's tabular
-                   period is a full digit wide and opened a gap either side of
-                   it. Digits stay tabular Fustat; "$" and "." are General Sans. */
-                "rounded-chip px-0.5 font-sans text-[26px] font-semibold leading-8 tracking-[-0.02em] tabular-nums",
-                stale ? "text-text-secondary" : "text-text-primary",
-                flash,
+            <div className="flex h-8 min-w-0 items-center gap-2.5">
+              {row ? (
+                <span
+                  aria-live="polite"
+                  aria-label={stale ? t("Last quote {price}", { price: formatPriceUsd(row.price) }) : t("Live quote {price}", { price: formatPriceUsd(row.price) })}
+                  className={cn(
+                    /* The figures stack, not Fustat outright: Fustat's tabular
+                       period is a full digit wide and opened a gap either side of
+                       it. Digits stay tabular Fustat; "$" and "." are General Sans.
+                       The chip's padding is pulled back so the digits start
+                       under the label. */
+                    "-ml-0.5 whitespace-nowrap rounded-chip px-0.5 font-sans text-[26px] font-semibold leading-8 tracking-[-0.02em] tabular-nums",
+                    stale ? "text-text-secondary" : "text-text-primary",
+                    flash,
+                  )}
+                >
+                  {formatPriceUsd(row.price)}
+                </span>
+              ) : feedStatus === "error" || (asset !== undefined && feedStatus !== "loading") ? (
+                <span className="type-price text-text-muted">—</span>
+              ) : (
+                <span aria-hidden className="skeleton inline-block h-7 w-36" />
               )}
-            >
-              {formatPriceUsd(row.price)}
-            </span>
-          ) : feedStatus === "error" ? (
-            <span className="type-price text-text-muted">—</span>
-          ) : (
-            <span aria-hidden className="skeleton inline-block h-7 w-36" />
-          )}
-          {row?.change24hPct !== null && row?.change24hPct !== undefined && (
-            <span className="flex items-baseline gap-1">
-              <DeltaText value={row.change24hPct} className="type-data" />
-              <span className="type-label text-text-muted">24h</span>
-            </span>
-          )}
-        </div>
+              {row?.change24hPct !== null && row?.change24hPct !== undefined && (
+                <span className="flex shrink-0 items-baseline gap-1">
+                  <DeltaText value={row.change24hPct} className="type-data" />
+                  <span className="type-label text-text-muted">24h</span>
+                </span>
+              )}
+            </div>
+          </div>
 
-        <div
-          className="ml-auto flex items-center gap-4"
-          title={t("Rolling 24 hours, from the exchange sources")}
-        >
-          <Stat label={t("High")} value={row?.high24h ? formatPriceUsd(row.high24h) : "—"} />
-          <Stat label={t("Low")} value={row?.low24h ? formatPriceUsd(row.low24h) : "—"} />
-          <Stat label={t("Volume")} value={row?.volume24h ? formatCompactUsd(row.volume24h) : "—"} />
+          <dl
+            className={cn(
+              "grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-x-4",
+              "[grid-area:3/1/4/-1] @[34rem]:[grid-area:2/1/3/-1]",
+              "@[62rem]:w-full @[62rem]:max-w-108 @[62rem]:justify-self-end @[62rem]:[grid-area:1/3]",
+            )}
+            title={t("Rolling 24 hours, from the exchange sources")}
+          >
+            <Stat label={t("24h high")} value={row?.high24h ? formatPriceUsd(row.high24h) : null} />
+            <Stat label={t("24h low")} value={row?.low24h ? formatPriceUsd(row.low24h) : null} />
+            <Stat label={t("24h volume")} value={row?.volume24h ? formatCompactUsd(row.volume24h) : null} />
+          </dl>
+
           <Tip label={favorite ? t("Remove {symbol} from favourites", { symbol }) : t("Add {symbol} to favourites", { symbol })}>
             <button
               type="button"
@@ -816,7 +971,8 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
               aria-label={favorite ? t("Remove {symbol} from favourites", { symbol }) : t("Add {symbol} to favourites", { symbol })}
               onClick={() => toggleFavorite(assetId)}
               className={cn(
-                "inline-flex size-9 shrink-0 items-center justify-center rounded-control",
+                "-mr-2 inline-flex size-9 shrink-0 items-center justify-center justify-self-end rounded-control",
+                "[grid-area:1/2] @[34rem]:[grid-area:1/4]",
                 "transition-colors duration-[var(--dur-fast)] ease-brand hover:bg-surface-hover",
                 favorite ? "text-accent" : "text-text-muted hover:text-text-secondary",
               )}
@@ -833,18 +989,21 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
         </p>
       )}
 
-      {/* Toolbar. On a narrow card it wraps — the intervals take their own
+      {/* Toolbar: the intervals, then the chart's tools, then Trade at the
+          row's end. On a narrow card it wraps — the intervals take their own
           row and the tools sit under them — rather than squeezing the
           intervals into a scroller one button wide. Only the intervals may
           scroll sideways: the menus have to sit outside any scroller, or
           their popovers would be clipped by it.
 
           Under LABELLED_TOOLBAR_PX the tools keep only their icons, each
-          named by a tooltip on hover and keyboard focus. Trade stays
-          labelled at every width: it is the toolbar's one primary action. */}
+          named by a tooltip on hover and keyboard focus; under
+          OVERFLOW_TOOLBAR_PX the secondary actions fold into one menu
+          before anything can run into Trade. Trade stays labelled and on
+          the row at every width: it is the toolbar's one primary action. */}
       <div
         ref={toolbarRef}
-        className="@container flex flex-wrap items-center gap-x-1.5 gap-y-2 border-y border-border-subtle px-3 py-2 compact:px-4"
+        className="@container flex flex-wrap items-center gap-x-1.5 gap-y-2 border-y border-border-subtle px-4 py-2"
       >
         <div
           role="group"
@@ -890,61 +1049,81 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
         />
         <Indicators iconOnly={iconOnly} />
         <ChartAlerts symbol={symbol} price={row?.price ?? null} iconOnly={iconOnly} />
-        <ToolbarMenu
-          id="chart-draw"
-          label={t("Drawing tools")}
-          icon={PenTool}
-          triggerLabel={t("Draw")}
-          options={[
-            { value: "off", label: t("Pointer only"), icon: MousePointer2 },
-            { value: "on", label: t("Drawing toolbar"), icon: PenTool },
-          ]}
-          value={drawing ? "on" : "off"}
-          onChange={(value) => setDrawing(value === "on")}
-          pressed={drawing}
-          iconOnly={iconOnly}
-          note={t("Drawings stay on the chart until it reloads.")}
-        />
+        {!overflow && (
+          <>
+            <ToolbarMenu
+              id="chart-draw"
+              label={t("Drawing tools")}
+              icon={PenTool}
+              triggerLabel={t("Draw")}
+              options={[
+                { value: "off", label: t("Pointer only"), icon: MousePointer2 },
+                { value: "on", label: t("Drawing toolbar"), icon: PenTool },
+              ]}
+              value={drawing ? "on" : "off"}
+              onChange={(value) => setDrawing(value === "on")}
+              pressed={drawing}
+              iconOnly={iconOnly}
+              note={t("Drawings stay on the chart until it reloads.")}
+            />
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {/* Asks Elyra for this market's whole picture — price, safety, sentiment, technicals; the person sends it. */}
-          <Tip label={t("Ask Elyra to analyze {symbol}", { symbol })}>
-            <button
-              type="button"
-              onClick={() => askElyra(t("Analyze {symbol} right now", { symbol }))}
-              disabled={asset === undefined}
-              aria-label={t("Ask Elyra to analyze {symbol}", { symbol })}
-              className={cn(TOOL, "px-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary")}
-            >
-              <Sparkles size={15} strokeWidth={1.5} aria-hidden className="text-agent-accent" />
-            </button>
-          </Tip>
-          <Tip label={t("Reload the chart")}>
-            <button
-              type="button"
-              aria-label={t("Reload the chart")}
-              onClick={() => setReloads((value) => value + 1)}
-              className={cn(TOOL, "px-2 text-text-muted hover:bg-surface-hover hover:text-text-primary")}
-            >
-              <RotateCcw size={15} strokeWidth={1.5} aria-hidden />
-            </button>
-          </Tip>
-          {canFullscreen && (
-            <Tip label={fullscreen ? t("Exit full screen") : t("Full screen")}>
+            <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border-subtle" />
+
+            {/* Asks Elyra for this market's whole picture — price, safety, sentiment, technicals; the person sends it. */}
+            <Tip label={t("Ask Elyra to analyze {symbol}", { symbol })}>
               <button
                 type="button"
-                aria-pressed={fullscreen}
-                aria-label={fullscreen ? t("Exit full screen") : t("Full screen")}
-                onClick={toggleFullscreen}
-                className={cn(TOOL, "px-2 text-text-muted hover:bg-surface-hover hover:text-text-primary")}
+                onClick={askAbout}
+                disabled={asset === undefined}
+                aria-label={t("Ask Elyra to analyze {symbol}", { symbol })}
+                className={cn(TOOL, "px-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary")}
               >
-                {fullscreen ? (
-                  <Minimize size={15} strokeWidth={1.5} aria-hidden />
-                ) : (
-                  <Maximize size={15} strokeWidth={1.5} aria-hidden />
-                )}
+                <Sparkles size={15} strokeWidth={1.5} aria-hidden className="text-agent-accent" />
               </button>
             </Tip>
+            <Tip label={t("Reload the chart")}>
+              <button
+                type="button"
+                aria-label={t("Reload the chart")}
+                onClick={reload}
+                className={cn(TOOL, "px-2 text-text-muted hover:bg-surface-hover hover:text-text-primary")}
+              >
+                <RotateCcw size={15} strokeWidth={1.5} aria-hidden />
+              </button>
+            </Tip>
+            {canFullscreen && (
+              <Tip label={fullscreen ? t("Exit full screen") : t("Full screen")}>
+                <button
+                  type="button"
+                  aria-pressed={fullscreen}
+                  aria-label={fullscreen ? t("Exit full screen") : t("Full screen")}
+                  onClick={toggleFullscreen}
+                  className={cn(TOOL, "px-2 text-text-muted hover:bg-surface-hover hover:text-text-primary")}
+                >
+                  {fullscreen ? (
+                    <Minimize size={15} strokeWidth={1.5} aria-hidden />
+                  ) : (
+                    <Maximize size={15} strokeWidth={1.5} aria-hidden />
+                  )}
+                </button>
+              </Tip>
+            )}
+          </>
+        )}
+
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {overflow && (
+            <ChartOverflow
+              symbol={symbol}
+              drawing={drawing}
+              onDrawing={setDrawing}
+              onAsk={askAbout}
+              askDisabled={asset === undefined}
+              onReload={reload}
+              canFullscreen={canFullscreen}
+              fullscreen={fullscreen}
+              onFullscreen={toggleFullscreen}
+            />
           )}
           {/* The established order flow (components/trade/TradePanel): the
               ticket for this market, on the account the header's Live /
@@ -966,8 +1145,9 @@ export function ChartPanel({ focus = false }: { focus?: boolean }) {
         </div>
       </div>
 
-      {/* The legend, and the prior-day pivots behind their control. */}
-      <div className="@container flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border-subtle px-3 py-1.5 compact:px-4">
+      {/* The legend, and the prior-day pivots behind their control — on the
+          header's and the toolbar's inset. */}
+      <div className="@container flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border-subtle px-4 py-1.5">
         {indicators.levels !== false && candleSymbol !== null && (
           <button
             type="button"

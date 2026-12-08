@@ -235,6 +235,8 @@ export interface ExitPosition {
   symbol: string | null;
   name: string | null;
   verified: boolean;
+  /** The share behind a verified tokenized share (NVDA for NVDAX), for its company mark. Absent otherwise. */
+  shareTicker?: string;
   decimals: number;
   /** What the check sizes: what one swap from this wallet can spend, or the sample's quantity. */
   amount: string;
@@ -438,6 +440,7 @@ export interface RoundTripEstimate {
     symbol: string | null;
     name: string | null;
     verified: boolean;
+    shareTicker?: string;
     decimals: number;
     /** Set for a demo sample; its USDC inputs are fixed and labelled. */
     sampleId: string | null;

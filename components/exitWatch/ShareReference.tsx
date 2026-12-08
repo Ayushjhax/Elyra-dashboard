@@ -78,11 +78,7 @@ export function ShareReference({ check, now, masked }: { check: ExitCheck; now: 
             />
           </dt>
           <dd className="type-data-sm text-text-primary">{facts.multiplier ?? "—"}</dd>
-          {facts.readAt !== null ? (
-            <SourceLine name={facts.sources.multiplier.name} href={facts.sources.multiplier.url} detail={t("the mint's multiplier")} at={facts.readAt} now={now} />
-          ) : (
-            <span className="type-label text-text-muted">{t("The mint couldn't be read just now.")}</span>
-          )}
+          {facts.readAt === null && <span className="type-label text-text-muted">{t("The mint couldn't be read just now.")}</span>}
           {facts.next !== null && (
             <span className="type-label text-text-muted">
               {t("Set to change to {multiplier} from {date}.", { multiplier: facts.next.multiplier, date: formatTimestamp(facts.next.from, t.locale) })}

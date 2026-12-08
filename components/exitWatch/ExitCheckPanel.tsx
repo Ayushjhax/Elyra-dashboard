@@ -17,13 +17,13 @@ import { ShareReference } from "@/components/exitWatch/ShareReference";
 import {
   CheckedAt,
   COINGECKO_API_URL,
-  COINGECKO_ATTRIBUTION_URL,
   FailureCard,
   JUPITER_URL,
   PositionMark,
   PositionName,
   PriceSourceLine,
   SourceLine,
+  SourcesFooter,
   ToleranceField,
 } from "@/components/exitWatch/parts";
 import { DEFAULT_TOLERANCE_BPS, parseTolerance, REFERENCE_STALE_MS } from "@/lib/exitWatch/engine";
@@ -636,45 +636,32 @@ function gapText(gap: PassingGap | null, t: ReturnType<typeof useT>): string {
   }
 }
 
-/** Every source, with its link and time — and CoinGecko's attribution. */
+/** Every source, with its link and time, under one line of CoinGecko's attribution. */
 function Sources({ check, now }: { check: ExitCheck; now: number | null }) {
   const t = useT();
   const firstQuote = check.steps.find((step) => step.quote !== null)?.quote ?? null;
   return (
-    <footer className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
-      <h3 className="type-label text-text-muted">{t("Sources")}</h3>
-      <ul className="flex flex-col gap-1">
+    <SourcesFooter attribution={t("Price and on-chain data by CoinGecko")} note={t("An indicative estimate, not an order. A swap is quoted again, for your wallet, when you make it.")}>
+      <li className="type-label text-text-muted">
+        {check.reference.token !== null ? (
+          <PriceSourceLine read={check.reference.token} now={now} subject={positionLabel(check.position)} />
+        ) : (
+          <SourceLine name="CoinGecko" href={COINGECKO_API_URL} detail={t("no price")} at={check.reference.fetchedAt} now={now} subject={positionLabel(check.position)} />
+        )}
+      </li>
+      {check.reference.usdc !== null && (
         <li className="type-label text-text-muted">
-          {check.reference.token !== null ? (
-            <PriceSourceLine read={check.reference.token} now={now} subject={positionLabel(check.position)} />
-          ) : (
-            <SourceLine name="CoinGecko" href={COINGECKO_API_URL} detail={t("no price")} at={check.reference.fetchedAt} now={now} subject={positionLabel(check.position)} />
-          )}
+          <PriceSourceLine read={check.reference.usdc} now={now} subject={t("USDC")} />
         </li>
-        {check.reference.usdc !== null && (
-          <li className="type-label text-text-muted">
-            <PriceSourceLine read={check.reference.usdc} now={now} subject={t("USDC")} />
-          </li>
-        )}
+      )}
+      <li>
+        <SourceLine name="Jupiter" href={JUPITER_URL} detail={t("quote-only orders, no wallet named")} at={firstQuote?.quotedAt ?? null} now={now} />
+      </li>
+      {check.sources.balance !== null && check.position.balanceReadAt !== null && (
         <li>
-          <SourceLine name="Jupiter" href={JUPITER_URL} detail={t("quote-only orders, no wallet named")} at={firstQuote?.quotedAt ?? null} now={now} />
+          <SourceLine name={check.sources.balance.name} href={check.sources.balance.url} detail={t("wallet balance, in base units")} at={check.position.balanceReadAt} now={now} />
         </li>
-        {check.sources.balance !== null && check.position.balanceReadAt !== null && (
-          <li>
-            <SourceLine name={check.sources.balance.name} href={check.sources.balance.url} detail={t("wallet balance, in base units")} at={check.position.balanceReadAt} now={now} />
-          </li>
-        )}
-      </ul>
-      <p className="type-label text-text-muted">
-        <a href={COINGECKO_API_URL} target="_blank" rel="noopener noreferrer" className="text-text-secondary underline underline-offset-2 hover:text-text-primary">
-          {t("Price data by CoinGecko")}
-        </a>
-        {" · "}
-        <a href={COINGECKO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">
-          {t("Attribution guide")}
-        </a>
-      </p>
-      <p className="type-label text-text-muted">{t("An indicative estimate, not an order. A swap is quoted again, for your wallet, when you make it.")}</p>
-    </footer>
+      )}
+    </SourcesFooter>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { InfoTip, Tip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { CoinMark } from "@/components/ui/CoinMark";
+import { CompanyMark } from "@/components/ui/CompanyMark";
 import type { ExitPosition, PriceRead } from "@/lib/exitWatch/types";
 import type { RunFailure } from "@/lib/exitWatch/useExitWatch";
 import { positionLabel, shortMint, TOLERANCE_PRESETS } from "@/lib/exitWatch/present";
@@ -129,8 +130,10 @@ export function FailureCard({ failure, onRetry, action }: { failure: RunFailure;
   );
 }
 
-/** A position's mark: a verified token's logo, or a plain mark for one named by address. */
-export function PositionMark({ position, logo, size = 32 }: { position: Pick<ExitPosition, "symbol" | "verified" | "mint">; logo?: { logo: string | null; fallbackLogo: string | null }; size?: number }) {
+/** A position's mark: a verified token's logo, the company's for a tokenized share, or a plain mark for one named by address. */
+export function PositionMark({ position, logo, size = 32 }: { position: Pick<ExitPosition, "symbol" | "verified" | "mint" | "shareTicker">; logo?: { logo: string | null; fallbackLogo: string | null }; size?: number }) {
+  /* A tokenized share wears its company's mark, as on the Tokenized stocks page. */
+  if (position.verified && position.shareTicker !== undefined) return <CompanyMark ticker={position.shareTicker} size={size} />;
   /* An unverified token never borrows a real one's artwork. */
   return (
     <CoinMark
@@ -235,4 +238,35 @@ export function CheckedAt({ at, now }: { at: string; now: number }) {
   const age = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
   /* Quotes go old fast: after a minute the figures say so. */
   return age < 60 ? <>{t("Checked {seconds}s ago", { seconds: age })}</> : <span className="text-caution">{t("Checked {minutes} min ago. Quotes move: run it again before acting.", { minutes: Math.floor(age / 60) })}</span>;
+}
+
+/**
+ * The foot of a result: one line of attribution and what the figures are,
+ * with every source and its time folded under "Sources". Each figure above
+ * already names its own source beside it, so the list is there to audit,
+ * not to read first.
+ */
+export function SourcesFooter({ attribution, note, children }: { attribution: string; note: string; children: React.ReactNode }) {
+  const t = useT();
+  return (
+    <footer className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+      <p className="type-label text-text-muted">
+        {note}{" "}
+        <a href={COINGECKO_API_URL} target="_blank" rel="noopener noreferrer" className="text-text-secondary underline underline-offset-2 hover:text-text-primary">
+          {attribution}
+        </a>
+        {" · "}
+        <a href={COINGECKO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">
+          {t("Attribution guide")}
+        </a>
+      </p>
+      <details className="group">
+        <summary className="type-label inline-flex cursor-pointer list-none items-center gap-1 rounded-chip text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={13} strokeWidth={1.5} aria-hidden className="transition-transform group-open:rotate-90" />
+          {t("Sources")}
+        </summary>
+        <ul className="mt-1.5 flex flex-col gap-1 pl-4">{children}</ul>
+      </details>
+    </footer>
+  );
 }

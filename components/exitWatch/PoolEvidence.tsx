@@ -93,7 +93,7 @@ export function PoolEvidence({
           )}
           <p className="type-label text-text-muted">
             {recorded.length === 0
-              ? t("CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana. None of this token's top pools is on either, so the evidence here is each pool's reported reserves and trading.")
+              ? t("No liquidity adds or removes on record: CoinGecko tracks them only on PumpSwap and Meteora DAMM v2 pools.")
               : recorded.length > EVENT_POOL_LIMIT
                 ? t("CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana. Events are read for the {count} highest-ranked of them.", { count: EVENT_POOL_LIMIT })
                 : t("CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana, from May 2026.")}
@@ -101,20 +101,22 @@ export function PoolEvidence({
         </>
       )}
 
+      {geckoTerminal && (
       <p className="type-label text-text-muted">
         <a
-          href={geckoTerminal ? "https://www.geckoterminal.com" : "https://www.coingecko.com/en/api"}
+          href="https://www.geckoterminal.com"
           target="_blank"
           rel="noopener noreferrer"
           className="text-text-secondary underline underline-offset-2 hover:text-text-primary"
         >
-          {geckoTerminal ? t("On-chain data provided by GeckoTerminal") : t("On-chain data by CoinGecko")}
+          {t("On-chain data provided by GeckoTerminal")}
         </a>
         {" · "}
         <a href={COINGECKO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">
           {t("Attribution guide")}
         </a>
       </p>
+      )}
     </section>
   );
 }

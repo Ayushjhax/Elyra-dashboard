@@ -5,17 +5,18 @@ import { AlertTriangle, Check, Play, RefreshCw, X } from "lucide-react";
 import { Tip } from "@/components/shell/RouteDrawer";
 import { Button } from "@/components/ui/Button";
 import { CoinMark } from "@/components/ui/CoinMark";
+import { CompanyMark } from "@/components/ui/CompanyMark";
 import { useElyraAuth } from "@/components/providers/PrivyClientProvider";
 import {
   CheckedAt,
   COINGECKO_API_URL,
-  COINGECKO_ATTRIBUTION_URL,
   FailureCard,
   JUPITER_URL,
   PositionMark,
   PositionName,
   PriceSourceLine,
   SourceLine,
+  SourcesFooter,
   ToleranceField,
 } from "@/components/exitWatch/parts";
 import { parseTolerance, REFERENCE_STALE_MS } from "@/lib/exitWatch/engine";
@@ -232,7 +233,11 @@ function SamplePicker({ value, onChange, disabled }: { value: string; onChange: 
               value === sample.id ? "border-accent-quiet bg-surface-active text-text-primary" : "border-border-subtle text-text-secondary hover:bg-surface-hover hover:text-text-primary",
             )}
           >
-            <CoinMark symbol={sample.symbol} logo={logos(sample.symbol).logo} fallbackLogo={logos(sample.symbol).fallbackLogo} size={20} />
+            {sample.share !== undefined ? (
+              <CompanyMark ticker={sample.share.ticker} size={20} />
+            ) : (
+              <CoinMark symbol={sample.symbol} logo={logos(sample.symbol).logo} fallbackLogo={logos(sample.symbol).fallbackLogo} size={20} />
+            )}
             <span className="type-body-sm font-medium">{sample.symbol}</span>
           </button>
         ))}
@@ -880,35 +885,22 @@ function Sources({ estimate, now }: { estimate: RoundTripEstimate; now: number |
       .sort()[0] ?? null;
   const unit = tokenUnit(estimate);
   return (
-    <footer className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
-      <h3 className="type-label text-text-muted">{t("Sources")}</h3>
-      <ul className="flex flex-col gap-1">
-        <li>
-          <SourceLine name="Jupiter" href={JUPITER_URL} detail={t("two quote-only orders per size, no wallet named")} at={firstQuote} now={now} />
-        </li>
-        <li className="type-label text-text-muted">
-          {estimate.reference.token !== null ? (
-            <PriceSourceLine read={estimate.reference.token} now={now} subject={unit} />
-          ) : (
-            <SourceLine name="CoinGecko" href={COINGECKO_API_URL} detail={t("no price")} at={estimate.reference.fetchedAt} now={now} subject={unit} />
-          )}
-        </li>
-        {estimate.reference.usdc !== null && (
-          <li className="type-label text-text-muted">
-            <PriceSourceLine read={estimate.reference.usdc} now={now} subject={t("USDC")} />
-          </li>
+    <SourcesFooter attribution={t("Price data by CoinGecko")} note={t("Two indicative quotes at current market conditions, not an order. A swap is quoted again, for your wallet, when you make it.")}>
+      <li>
+        <SourceLine name="Jupiter" href={JUPITER_URL} detail={t("two quote-only orders per size, no wallet named")} at={firstQuote} now={now} />
+      </li>
+      <li className="type-label text-text-muted">
+        {estimate.reference.token !== null ? (
+          <PriceSourceLine read={estimate.reference.token} now={now} subject={unit} />
+        ) : (
+          <SourceLine name="CoinGecko" href={COINGECKO_API_URL} detail={t("no price")} at={estimate.reference.fetchedAt} now={now} subject={unit} />
         )}
-      </ul>
-      <p className="type-label text-text-muted">
-        <a href={COINGECKO_API_URL} target="_blank" rel="noopener noreferrer" className="text-text-secondary underline underline-offset-2 hover:text-text-primary">
-          {t("Price data by CoinGecko")}
-        </a>
-        {" · "}
-        <a href={COINGECKO_ATTRIBUTION_URL} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-text-secondary hover:underline">
-          {t("Attribution guide")}
-        </a>
-      </p>
-      <p className="type-label text-text-muted">{t("Two indicative quotes at current market conditions, not an order. A swap is quoted again, for your wallet, when you make it.")}</p>
-    </footer>
+      </li>
+      {estimate.reference.usdc !== null && (
+        <li className="type-label text-text-muted">
+          <PriceSourceLine read={estimate.reference.usdc} now={now} subject={t("USDC")} />
+        </li>
+      )}
+    </SourcesFooter>
   );
 }

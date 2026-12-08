@@ -105,10 +105,16 @@ export async function mintDecimals(mint: string, read: (mint: string) => Promise
 
 export type PositionError = { code: "not_held" | "already_usdc"; message: string };
 
+/** The share behind a tokenized share on Elyra's list, spread into a description; nothing for any other token. */
+export function shareTickerOf(mint: string): { shareTicker?: string } {
+  const share = tokenizedShareOf(assetByMint(mint));
+  return share === null ? {} : { shareTicker: share.ticker };
+}
+
 /** How a token is named: from Elyra's list, then Jupiter's verified index, else by its address alone. */
-export async function describeToken(mint: string): Promise<{ symbol: string | null; name: string | null; verified: boolean }> {
+export async function describeToken(mint: string): Promise<Described> {
   const listed = assetByMint(mint);
-  if (listed !== null) return { symbol: listed.symbol, name: listed.name, verified: true };
+  if (listed !== null) return { symbol: listed.symbol, name: listed.name, verified: true, ...shareTickerOf(mint) };
   const indexed = (await resolveTokens([mint], { priced: false }).catch(() => new Map())).get(mint);
   if (indexed !== undefined) return { symbol: indexed.symbol, name: indexed.name, verified: true };
   /* Unverified: a claimed symbol is not repeated as if it were a name. */
@@ -184,6 +190,7 @@ export async function samplePosition(sample: ExitSample, decimalsOf: (mint: stri
     symbol: sample.symbol,
     name: sample.name,
     verified: true,
+    ...shareTickerOf(sample.mint),
     decimals,
     amount,
     amountDecimal: toDecimalString(fromBase(BigInt(amount), decimals)),
@@ -642,7 +649,7 @@ export async function describeMints(mints: readonly string[]): Promise<Map<strin
   const unlisted: string[] = [];
   for (const mint of mints) {
     const listed = assetByMint(mint);
-    if (listed !== null) out.set(mint, { symbol: listed.symbol, name: listed.name, verified: true });
+    if (listed !== null) out.set(mint, { symbol: listed.symbol, name: listed.name, verified: true, ...shareTickerOf(mint) });
     else unlisted.push(mint);
   }
   const indexed = unlisted.length === 0 ? new Map() : await resolveTokens(unlisted, { priced: false }).catch(() => new Map());

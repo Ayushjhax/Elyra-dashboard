@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { Tip } from "@/components/shell/RouteDrawer";
 import { CoinMark } from "@/components/ui/CoinMark";
+import { CompanyMark } from "@/components/ui/CompanyMark";
 import { EXIT_SAMPLES, type ExitSample } from "@/lib/exitWatch/samples";
 import { formatTokenAmount } from "@/lib/exitWatch/present";
 import { useTickerLogos } from "@/lib/market/tickerLogos";
@@ -28,7 +29,11 @@ export function DemoPresets({ onPick }: { onPick: (sample: ExitSample) => void }
         {EXIT_SAMPLES.map((sample) => (
           <li key={sample.id} className="relative flex min-w-0 items-center gap-3 rounded-card border border-border-subtle bg-surface-raised p-3 transition-colors duration-[var(--dur-fast)] ease-brand hover:border-border-strong hover:bg-surface-hover">
             <button type="button" onClick={() => onPick(sample)} className="absolute inset-0 rounded-card" aria-label={t("Open the {symbol} sample", { symbol: sample.symbol })} />
-            <CoinMark symbol={sample.symbol} logo={logos(sample.symbol).logo} fallbackLogo={logos(sample.symbol).fallbackLogo} size={28} />
+            {sample.share !== undefined ? (
+              <CompanyMark ticker={sample.share.ticker} size={28} />
+            ) : (
+              <CoinMark symbol={sample.symbol} logo={logos(sample.symbol).logo} fallbackLogo={logos(sample.symbol).fallbackLogo} size={28} />
+            )}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="type-body-sm font-medium text-text-primary">{sample.symbol}</span>
               <span className="type-label truncate text-text-muted">{sample.name}</span>

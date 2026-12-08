@@ -27,6 +27,8 @@ export interface Described {
   symbol: string | null;
   name: string | null;
   verified: boolean;
+  /** The share behind a verified tokenized share (NVDA for NVDAX), for its company mark. */
+  shareTicker?: string;
 }
 
 export interface RawHolding {

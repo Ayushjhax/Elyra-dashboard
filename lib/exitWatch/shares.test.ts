@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseDec, type Dec } from "@/lib/exitWatch/decimal";
-import { runExitCheck, samplePosition, USDC_MINT, type CheckDeps, type ShareDeps } from "@/lib/exitWatch/check";
+import { runExitCheck, samplePosition, shareTickerOf, USDC_MINT, type CheckDeps, type ShareDeps } from "@/lib/exitWatch/check";
 import { chooseReading } from "@/lib/exitWatch/engine";
 import { sampleById } from "@/lib/exitWatch/samples";
 import { benchmarkFor, multiplierAt, scaledUiAmountOf, times, tokenizedShareOf } from "@/lib/exitWatch/shares";
@@ -36,6 +36,13 @@ describe("tokenized shares on the verified list", () => {
     expect(tokenizedShareOf(assetByMint("gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo"))).toEqual({ issuer: "ondo", ticker: "NVDA" });
     expect(tokenizedShareOf(assetByMint(WIF))).toBeNull();
     expect(tokenizedShareOf(null)).toBeNull();
+  });
+
+  it("carry their share's ticker on the position, for the company's mark; a coin carries nothing", async () => {
+    expect(shareTickerOf(NVDAX)).toEqual({ shareTicker: "NVDA" });
+    expect(shareTickerOf(WIF)).toEqual({});
+    expect((await samplePosition(sampleById("nvdax")!, async () => 8)).shareTicker).toBe("NVDA");
+    expect("shareTicker" in (await samplePosition(sampleById("wif")!, async () => 6))).toBe(false);
   });
 
   it("are benchmarked on-chain first; everything else keeps the aggregate first", () => {

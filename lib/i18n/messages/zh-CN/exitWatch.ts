@@ -551,12 +551,14 @@ export const exitWatch: Messages = {
     "只显示前 {count} 个",
   "Show all {count} pools":
     "显示全部 {count} 个资金池",
-  "CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana. None of this token's top pools is on either, so the evidence here is each pool's reported reserves and trading.":
-    "CoinGecko 只记录 Solana 上 PumpSwap 和 Meteora DAMM v2 资金池的流动性添加与移除。该代币的主要资金池都不在这两者上，因此这里的证据是各资金池报告的储备和交易。",
+  "No liquidity adds or removes on record: CoinGecko tracks them only on PumpSwap and Meteora DAMM v2 pools.":
+    "暂无流动性添加或移除记录：CoinGecko 只追踪 PumpSwap 和 Meteora DAMM v2 资金池上的这类事件。",
   "CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana. Events are read for the {count} highest-ranked of them.":
     "CoinGecko 只记录 Solana 上 PumpSwap 和 Meteora DAMM v2 资金池的流动性添加与移除。这里读取其中排名最高的 {count} 个的事件。",
   "CoinGecko records liquidity adds and removes only for PumpSwap and Meteora DAMM v2 pools on Solana, from May 2026.":
     "CoinGecko 只记录 Solana 上 PumpSwap 和 Meteora DAMM v2 资金池自 2026 年 5 月起的流动性添加与移除。",
+  "Price and on-chain data by CoinGecko":
+    "价格和链上数据来自 CoinGecko",
   "On-chain data by CoinGecko":
     "链上数据来自 CoinGecko",
   "On-chain data provided by GeckoTerminal":
@@ -1173,8 +1175,6 @@ export const exitWatch: Messages = {
     "每个代币对应的股数",
   "The mint's Token-2022 multiplier. The issuer raises it as dividends are reinvested, and wallets that apply it show the stored amount times it. Quotes and CoinGecko's price are per stored token, so the exit above needs no adjustment.":
     "铸币账户的 Token-2022 乘数。发行方会在股息再投资时提高它，应用它的钱包显示的是存储数量乘以它。报价和 CoinGecko 价格都按存储的代币计算，所以上面的退出结果不需要调整。",
-  "the mint's multiplier":
-    "铸币账户的乘数",
   "The mint couldn't be read just now.":
     "暂时无法读取铸币账户。",
   "Set to change to {multiplier} from {date}.":

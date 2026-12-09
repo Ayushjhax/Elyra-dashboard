@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useExportWallet, useFundWallet } from "@privy-io/react-auth/solana";
-import { ChevronRight, ExternalLink, KeyRound, Plus, Power } from "lucide-react";
+import { ChevronRight, ExternalLink, KeyRound, Plus, Power, Send } from "lucide-react";
+import { TransferDialog } from "@/components/assets/TransferDialog";
 import { useElyraAuth } from "@/components/providers/PrivyClientProvider";
 import { walletClientName } from "@/lib/account";
 import { accountExplorerUrl } from "@/lib/solana/address";
@@ -15,7 +16,9 @@ import { useT } from "@/lib/i18n/client";
 /* ---------------------------------------------------------------------------
    What you can do with this wallet.
 
-   Read-only, still: nothing here signs a transaction. Export hands the person
+   Send opens the Assets page's own `TransferDialog`, so the wallet menu and
+   /assets share one address check, one confirm step and one
+   build/sign/submit path. Nothing else here signs. Export hands the person
    to Privy's own iframe, which is the only thing that ever sees a key — this
    app cannot read it, and keeps nothing of it.
 
@@ -119,6 +122,7 @@ export function WalletActions({ wallet, onSignedOut }: { wallet: WalletDashboard
   const address = wallet.address;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   /* Only an embedded wallet has a key Privy can show. An external one is
      held by its own app, which is where it is exported from. */
@@ -148,6 +152,18 @@ export function WalletActions({ wallet, onSignedOut }: { wallet: WalletDashboard
     <>
       {address !== null && (
         <section aria-label={t("Wallet actions")} className="mx-5 border-t border-border-subtle py-2">
+          {/* The dialog calls Privy's signing hooks, which throw without a
+              provider, so the row is there only when signing is. */}
+          {auth.available && (
+            <button type="button" onClick={() => setSending(true)} className={ROW}>
+              <Send size={18} strokeWidth={1.5} aria-hidden className="shrink-0 text-text-secondary" />
+              <span className="flex-1">
+                {t("Send SOL or a token")}
+                <span className="type-label block text-text-muted">{t("To any Solana address, signed in your wallet.")}</span>
+              </span>
+              <ChevronRight size={16} strokeWidth={1.5} aria-hidden className="text-text-muted" />
+            </button>
+          )}
           {auth.available && embedded ? (
             <ExportRow address={address} />
           ) : (
@@ -172,6 +188,10 @@ export function WalletActions({ wallet, onSignedOut }: { wallet: WalletDashboard
             <ChevronRight size={16} strokeWidth={1.5} aria-hidden className="text-text-muted" />
           </a>
         </section>
+      )}
+
+      {sending && auth.available && address !== null && (
+        <TransferDialog address={address} onClose={() => setSending(false)} />
       )}
 
       <section aria-label={t("Disconnect")} className="mx-5 border-t border-border-subtle py-2">

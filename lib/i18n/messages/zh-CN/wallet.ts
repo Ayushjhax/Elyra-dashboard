@@ -185,6 +185,8 @@ export const wallet: Messages = {
     "在 {name} 上发送",
   "Send on {network}":
     "在 {network} 上发送",
+  "Send SOL or a token":
+    "发送 SOL 或代币",
   "Send on Sui":
     "在 Sui 上发送",
   "Send SUI or a coin from your Sui wallet.":
@@ -305,4 +307,6 @@ export const wallet: Messages = {
     "你卖出",
   "Your EVM wallet on this account is a linked external wallet. Elyra signs only with its own embedded wallet, so send or swap on {name} from that wallet’s own app.":
     "此账户的 EVM 钱包是关联的外部钱包。Elyra 只用自己的内置钱包签名，因此请在该钱包自己的应用中在 {name} 上发送或兑换。",
+  "To any Solana address, signed in your wallet.":
+    "发送到任意 Solana 地址，在你的钱包中签名。",
 };
